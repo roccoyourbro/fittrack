@@ -1126,7 +1126,7 @@ function timerBody(){
   var tot=totalSecs(),html=ringHTML(m==='rest'?c.rest:tot,tot,m==='rest'?'Seconds':'Total');
   if(m==='rest')html+=adjGrid();
   else html+=FIELDS[m].map(function(f){return '<div class="cfgrow"><span class="l">'+f[1]+'</span><div class="mini"><button data-act="tcfg" data-k="'+f[0]+'" data-d="-'+f[2]+'" aria-label="Decrease">'+ic('minus',18)+'</button><b>'+c[f[0]]+'</b><button data-act="tcfg" data-k="'+f[0]+'" data-d="'+f[2]+'" aria-label="Increase">'+ic('plus',18)+'</button></div></div>'}).join('');
-  return html+'<div class="tact"><button class="btn" data-act="tcancel">Cancel</button><button class="btn pri" data-act="tstart">Start</button></div>';
+  return html+'<div class="tact"><button class="btn pri" data-act="tstart" style="flex:1">Start</button></div>';
 }
 function tog(k,label){return '<button class="cfgrow" style="width:calc(100% - var(--gx) - var(--gxr))" data-act="ttog" data-k="'+k+'" role="switch" aria-checked="'+(S.cfg[k]?'true':'false')+'"><span class="l">'+label+'</span><span class="sw-t'+(S.cfg[k]?' on':'')+'"></span></button>'}
 function timerSettings(){
@@ -1371,22 +1371,36 @@ function endDrag(e){
 document.addEventListener('touchend',endDrag);
 document.addEventListener('touchcancel',endDrag);
 
-/* swipe the timer sheet down to close it, with the same animation as other screens */
+/* swipe the timer sheet down to close it, moving like the swipe back from an exercise */
 var pull=null;
 document.addEventListener('touchstart',function(e){
   var el=e.target.closest&&e.target.closest('.sheet:not(.note)');pull=null;
   if(!el||e.touches.length>1)return;
   var body=e.target.closest('.tbody');if(body&&body.scrollTop>0)return;
-  pull={x:e.touches[0].clientX,y:e.touches[0].clientY};
+  pull={el:el,x:e.touches[0].clientX,y:e.touches[0].clientY,t:Date.now(),dy:0,on:false};
 },{passive:true});
 document.addEventListener('touchmove',function(e){
   if(!pull)return;
   var dx=e.touches[0].clientX-pull.x,dy=e.touches[0].clientY-pull.y;
-  if(dy>0&&dy>Math.abs(dx)&&e.cancelable)e.preventDefault();
-  if(dy>50&&dy>Math.abs(dx)*1.5){pull=null;var s=top();if(s&&s.t==='timer')pop()}
+  if(!pull.on){
+    if(Math.abs(dx)<10&&Math.abs(dy)<10){if(dy>0&&e.cancelable)e.preventDefault();return}
+    if(dy<Math.abs(dx)*1.5){pull=null;return}
+    pull.on=true;
+  }
+  if(e.cancelable)e.preventDefault();
+  pull.dy=Math.max(0,dy);pull.el.style.transition='none';pull.el.style.transform='translateY('+pull.dy+'px)';
 },{passive:false});
-document.addEventListener('touchend',function(){pull=null});
-document.addEventListener('touchcancel',function(){pull=null});
+function endPull(e){
+  var g=pull;pull=null;if(!g||!g.on)return;
+  var go=e.type==='touchend'&&(g.dy>g.el.clientHeight*.3||(g.dy>60&&Date.now()-g.t<300));
+  g.el.style.transition='transform .2s ease-out';g.el.style.transform=go?'translateY(100%)':'';
+  if(go){var bg=g.el.previousElementSibling;bg.style.transition='opacity .2s ease-out';bg.style.opacity='0'}
+  setTimeout(function(){
+    var s=top();if(go&&g.el.isConnected&&s&&s.t==='timer'){g.el.style.display='none';pop()}
+  },200);
+}
+document.addEventListener('touchend',endPull);
+document.addEventListener('touchcancel',endPull);
 
 /* swipe sideways on an exercise to go back to the workout */
 var side=null;
