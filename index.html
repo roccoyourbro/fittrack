@@ -331,6 +331,8 @@ button,[role=button]{touch-action:manipulation;-webkit-tap-highlight-color:trans
 .cin{font-size:22px!important}
 
 /* tap animations */
+[data-act=tstart],[data-act=tcancel]{transition:none!important}
+[data-act=tstart]:active,[data-act=tcancel]:active{transform:none!important}
 button,[role=button]{transition:transform .14s ease-out}
 button:not(:disabled):active,[role=button]:active{transform:scale(.94)}
 .btn:not(:disabled):active,.addmore:active,.exc:active,.exrow:active,.pick:active,.cfgrow:active,.set.setbtn:active{transform:scale(.975)}
@@ -1218,13 +1220,15 @@ function leave(node,tops){
   setTimeout(function(){node.remove()},200);
 }
 /* feedback for taps that change the screen in place */
-var FADE={tab:1,ckind:1,chip:1,setsort:1,settog:1,cmprev:1,cmnext:1,cmtoday:1,cwprev:1,cwnext:1,gprev:1,gnext:1,gweek:1,cmet:1,crng:1,tmode:1,tstart:1,tcancel:1,treset:1,tset:1,srcprev:1,srcnext:1,dtoday:1,clearsample:1,delset:1};
+var FADE={tab:1,ckind:1,chip:1,setsort:1,settog:1,cmprev:1,cmnext:1,cmtoday:1,cwprev:1,cwnext:1,gprev:1,gnext:1,gweek:1,cmet:1,crng:1,tmode:1,treset:1,tset:1,srcprev:1,srcnext:1,dtoday:1,clearsample:1,delset:1};
 function fx(el,cls){
   if(!el)return;
   el.classList.remove(cls);void el.offsetWidth;el.classList.add(cls);
   clearTimeout(el.fxT);el.fxT=setTimeout(function(){el.classList.remove(cls)},280);
 }
 function tapFx(act,data){
+  // start and cancel switch the timer instantly
+  if(act==='tstart'||act==='tcancel')return;
   var root=$('#layer').lastElementChild||$('#app');
   var body=root.querySelector('.scroll,.tbody');
   if(root===$('#app'))body=$('[data-sk=dash]');
