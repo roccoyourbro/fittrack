@@ -268,6 +268,25 @@ button,[role=button]{touch-action:manipulation;-webkit-tap-highlight-color:trans
 .toast{position:absolute;left:50%;bottom:92px;transform:translate(-50%,10px);max-width:86%;padding:11px 18px;border-radius:99px;background:var(--pill);color:var(--on-pill);font:600 13.5px var(--f-ui);opacity:0;pointer-events:none;transition:opacity .18s,transform .18s;z-index:50;text-align:center}
 .toast.show{opacity:1;transform:translate(-50%,0)}
 :focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+/* tap animations */
+button,[role=button]{transition:transform .14s ease-out}
+button:not(:disabled):active,[role=button]:active{transform:scale(.94)}
+.btn:not(:disabled):active,.addmore:active,.exc:active,.exrow:active,.pick:active,.cfgrow:active,.brow:active,.set.setbtn:active{transform:scale(.975)}
+.leaving{pointer-events:none}
+.leaving .screen{animation:down .18s ease-in forwards}
+.leaving .scrim{animation:fadeout .18s ease-in forwards}
+@keyframes down{to{transform:translateY(14px);opacity:0}}
+@keyframes fadeout{to{opacity:0}}
+.fx-in>*,.fx-row{animation:fxin .22s ease-out}
+@keyframes fxin{from{opacity:0;transform:translateY(8px)}}
+.fx-pop{animation:fxpop .24s ease-out}
+@keyframes fxpop{0%{transform:scale(.88)}60%{transform:scale(1.06)}100%{transform:scale(1)}}
+@media (prefers-reduced-motion:reduce){
+  button,[role=button]{transition:none}
+  button:active,[role=button]:active{transform:none!important}
+  .leaving,.fx-in>*,.fx-row,.fx-pop,.leaving .screen,.leaving .scrim{animation:none!important}
+  .leaving{display:none}
+}
 </style>
 
 <div class="shell" id="shell">
@@ -912,12 +931,61 @@ function renderFresh(){['#inW','#inR'].forEach(function(q){var i=$(q);if(i)i.rem
 function render(){
   syncDraft();
   var keep={};document.querySelectorAll('[data-sk]').forEach(function(e){keep[e.dataset.sk]=e.scrollTop});
+  var gone=V.stack.length<shown?$('#layer').lastElementChild:null,tops=[];
+  if(gone)gone.querySelectorAll('.scroll,.tbody').forEach(function(e){tops.push([e,e.scrollTop])});
   $('#app').innerHTML=dashHTML();
   // only a newly opened screen animates; redraws of open screens stay still
-  $('#layer').innerHTML=V.stack.map(function(s,i){var h=screenHTML(s,i);return i<shown?h.replace(/class="(screen|scrim)/g,'class="still $1'):h}).join('');
+  $('#layer').innerHTML=V.stack.map(function(s,i){var h=screenHTML(s,i);return '<div>'+(i<shown?h.replace(/class="(screen|scrim)/g,'class="still $1'):h)+'</div>'}).join('');
   shown=V.stack.length;
+  if(gone)leave(gone,tops);
   document.querySelectorAll('[data-sk]').forEach(function(e){if(keep[e.dataset.sk]!=null)e.scrollTop=keep[e.dataset.sk]});
   setTleft();if(T.run)ensureTick();
+}
+function leave(node,tops){
+  node.className='leaving';node.setAttribute('inert','');node.setAttribute('aria-hidden','true');
+  node.querySelectorAll('.still').forEach(function(e){e.classList.remove('still')});
+  node.querySelectorAll('[id],[data-sk],[data-act]').forEach(function(e){e.removeAttribute('id');e.removeAttribute('data-sk');e.removeAttribute('data-act')});
+  $('#layer').after(node);
+  tops.forEach(function(t){t[0].scrollTop=t[1]});
+  setTimeout(function(){node.remove()},200);
+}
+/* feedback for taps that change the screen in place */
+var FADE={tab:1,chip:1,setsort:1,settog:1,cmprev:1,cmnext:1,cmtoday:1,cwprev:1,cwnext:1,grng:1,gprev:1,gnext:1,cmet:1,crng:1,tmode:1,tstart:1,tcancel:1,treset:1,tset:1,srcprev:1,srcnext:1,dtoday:1,clearsample:1,delset:1};
+function fx(el,cls){
+  if(!el)return;
+  el.classList.remove(cls);void el.offsetWidth;el.classList.add(cls);
+  clearTimeout(el.fxT);el.fxT=setTimeout(function(){el.classList.remove(cls)},280);
+}
+function tapFx(act,data){
+  var root=$('#layer').lastElementChild||$('#app');
+  var body=root.querySelector('.scroll,.tbody');
+  if(root===$('#app'))body=$('[data-sk=dash]');
+  if(FADE[act])fx(body,'fx-in');
+  if(act==='sortmenu')fx(root.querySelector('.smenu'),'fx-pop');
+  if(act==='saveset'){var rows=root.querySelectorAll('.setlist .set');fx(rows[rows.length-1],'fx-row')}
+  if(act==='cday')root.querySelectorAll('.dcard').forEach(function(e){fx(e,'fx-row')});
+  if(act==='cprev'||act==='cnext'||act==='cpt')fx(root.querySelector('.readout div'),'fx-pop');
+  if(act==='winc'||act==='wdec')fx($('#inW'),'fx-pop');
+  if(act==='rinc'||act==='rdec')fx($('#inR'),'fx-pop');
+  if(act==='pickall'){root.querySelectorAll('.box').forEach(function(e){fx(e,'fx-pop')});return}
+  if(FADE[act]&&act!=='tab')return;
+  if(act==='cpt')return;
+  var sel='[data-act="'+act+'"]';
+  Object.keys(data).forEach(function(k){if(k!=='act')sel+='[data-'+k+'="'+CSS.escape(data[k])+'"]'});
+  var t=root.querySelector(sel);
+  if(t&&(act==='pickset'||act==='pickgroup'))t=t.querySelector('.box');
+  if(t&&(act==='ttog'))t=t.querySelector('.sw-t');
+  fx(t,'fx-pop');
+}
+/* date arrows slide the same way a swipe does */
+var slideT=null,slideDir=0;
+function finishSlide(){if(!slideT)return;clearTimeout(slideT);slideT=null;goDate(addDays(V.date,slideDir))}
+function slideDay(dir){
+  finishSlide();
+  var t=$('.pager .track');
+  if(!t||matchMedia('(prefers-reduced-motion:reduce)').matches){goDate(addDays(V.date,dir));return}
+  slideDir=dir;t.style.transition='transform .2s ease-out';t.style.transform='translateX('+(-dir*t.parentNode.clientWidth)+'px)';
+  slideT=setTimeout(finishSlide,210);
 }
 function renderSafe(){
   var a=document.activeElement;
@@ -974,8 +1042,8 @@ var ACT={
   timer:function(){var s=top();if(s&&s.t==='timer')return;push({t:'timer',set:false})},
   pop:function(){pop()},
   closeall:function(){V.stack=[];render()},
-  dprev:function(){goDate(addDays(V.date,-1))},
-  dnext:function(){goDate(addDays(V.date,1))},
+  dprev:function(){slideDay(-1)},
+  dnext:function(){slideDay(1)},
   dtoday:function(){goDate(today())},
   startw:function(){push({t:'choose',q:'',cats:[]})},
   copyprev:function(){
@@ -1136,7 +1204,13 @@ var ACT={
 };
 document.addEventListener('click',function(e){
   var el=e.target.closest('[data-act]');if(!el)return;
-  var f=ACT[el.dataset.act];if(f){e.preventDefault();f(el.dataset,el,e)}
+  var f=ACT[el.dataset.act];if(!f)return;
+  e.preventDefault();
+  var act=el.dataset.act,data=Object.assign({},el.dataset),depth=V.stack.length;
+  if(act!=='dprev'&&act!=='dnext')finishSlide();
+  f(el.dataset,el,e);
+  // opening and closing screens have their own animation
+  if(V.stack.length===depth)tapFx(act,data);
 });
 document.addEventListener('keydown',function(e){
   if(e.key==='Escape'&&V.stack.length){pop();return}
