@@ -2,7 +2,7 @@
 <title>FitTrack</title>
 <meta name="claude:search" content="Mobile gym workout logger in the style of FitNotes. Log weight and reps per set by day, copy previous workouts, see personal records, per-exercise charts, a calendar of training days, a volume-by-muscle-group donut chart and a rest timer with EMOM, AMRAP and Tabata. Soft minimal look with light and dark themes. Starts with clearly marked sample data. Imports and exports FitNotes backup files and sorts exercises by most recent, most frequent, name or category.">
 <meta name="claude:viewport-fit-sides" content="cover">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Manrope:wght@500;600;700;800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Manrope:wght@500;600;700;800&display=swap" media="print" onload="this.media='all'">
 <style>
 /* Layout: one phone-width column. Home screen in the back, every other screen stacks on top as a full-height layer. */
 :root{
@@ -317,10 +317,13 @@ var fmt=function(n){return nf.format(n)};
 var fmtIn=function(n){return String(Math.round(n*100)/100).replace('.',',')};
 var num=function(s){var v=parseFloat(String(s).replace(',','.'));return isFinite(v)?v:NaN};
 var r2=function(n){return Math.round(n*100)/100};
-var fmtLong=function(d){return parse(d).toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric',year:'numeric'})};
-var fmtShort=function(d){return parse(d).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})};
-var fmtMD=function(d){return parse(d).toLocaleDateString('en-US',{month:'short',day:'numeric'})};
-function dayLabel(d){var n=diffDays(d,today());if(n===0)return 'Today';if(n===1)return 'Tomorrow';if(n===-1)return 'Yesterday';return parse(d).toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric',year:'numeric'})}
+var df=function(o){var f=new Intl.DateTimeFormat('en-US',o);return function(d){return f.format(parse(d))}};
+var fmtLong=df({weekday:'long',month:'long',day:'numeric',year:'numeric'});
+var fmtShort=df({month:'short',day:'numeric',year:'numeric'});
+var fmtMD=df({month:'short',day:'numeric'});
+var fmtDay=df({weekday:'short',month:'short',day:'numeric',year:'numeric'});
+var byName=new Intl.Collator(undefined,{sensitivity:'base',numeric:true}).compare;
+function dayLabel(d){var n=diffDays(d,today());if(n===0)return 'Today';if(n===1)return 'Tomorrow';if(n===-1)return 'Yesterday';return fmtDay(d)}
 function rel(d){var n=diffDays(today(),d);if(n<=0)return 'today';if(n===1)return 'yesterday';if(n<30)return n+' days ago';if(n<60)return 'last month';if(n<365)return Math.max(2,Math.round(n/30.44))+' months ago';var y=Math.floor(n/365);return y===1?'last year':y+' years ago'}
 function clock(s){s=Math.max(0,s);return Math.floor(s/60)+':'+pad(s%60)}
 
@@ -350,13 +353,14 @@ function ic(n,sz,fill){sz=sz||22;return '<svg class="ic" width="'+sz+'" height="
 /* ---------- state & persistence ---------- */
 var LS='fittrack.v1';
 function lsGet(){try{return JSON.parse(localStorage.getItem(LS)||'null')}catch(e){return null}}
-function lsSet(o){try{localStorage.setItem(LS,JSON.stringify(o))}catch(e){}}
+function lsSet(o){try{localStorage.setItem(LS,JSON.stringify(o));return true}catch(e){return false}}
 var S={ex:[],days:{},cfg:{timer:180,auto:false,sound:true,vibe:true,sort:'recent',hidden:true,unused:true},sample:false,started:false,synced:false,pending:{}};
 var ver=1;
 function save(){
   ver++;
-  if(S.sample)lsSet({cfg:S.cfg});
-  else lsSet({ex:S.ex,days:S.days,cfg:S.cfg,started:true,synced:S.synced,pending:S.pending});
+  var ok=S.sample?lsSet({cfg:S.cfg}):lsSet({ex:S.ex,days:S.days,cfg:S.cfg,started:true,synced:S.synced,pending:S.pending});
+  // after the action's own message, so this one is what stays on screen
+  if(!ok)setTimeout(function(){toast('Storage is full. This change is not saved.')},0);
 }
 
 function rng(a){return function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
@@ -387,13 +391,17 @@ function makeSample(){
   }else makeSample();
 })();
 
-function mark(k){S.pending[k]=1}
+function mark(k){S.pending[k]=(S.pending[k]||0)+1}
 function leaveSample(){
   if(!S.sample)return;
   S.sample=false;S.started=true;S.days={};
   S.ex.forEach(function(e){mark('ex-'+e.id)});mark('cfg');
 }
-function exById(id){for(var i=0;i<S.ex.length;i++)if(S.ex[i].id===id)return S.ex[i];return null}
+var exMap=null,exVer=-1,exList=null;
+function exById(id){
+  if(exVer!==ver||exList!==S.ex){exMap={};exList=S.ex;exVer=ver;S.ex.forEach(function(e){exMap[e.id]=e})}
+  return exMap[id]||null;
+}
 function addSet(date,ex,w,r){
   leaveSample();var day=S.days[date]||(S.days[date]={sets:[]});
   var s={id:uid(),ex:ex,w:w,r:r};day.sets.push(s);mark('d-'+date);save();flushSoon();return s;
@@ -450,9 +458,10 @@ function getIdx(){
       var st=stats[s.ex]||(stats[s.ex]={n:0,last:''});
       if(!seen[s.ex]){seen[s.ex]=1;st.n++}st.last=d;
       var arr=best[s.ex]||(best[s.ex]=[]),prev=0;
-      for(var r=s.r;r<arr.length;r++)if(arr[r]>prev)prev=arr[r];
+      var n=Math.min(s.r,1000);
+      for(var r=n;r<arr.length;r++)if(arr[r]>prev)prev=arr[r];
       if(s.w>prev+1e-9)pr[s.id]=1;
-      if(!(arr[s.r]>=s.w))arr[s.r]=s.w;
+      if(!(arr[n]>=s.w))arr[n]=s.w;
     });
   });
   IDX={byEx:byEx,stats:stats,pr:pr};idxV=ver;return IDX;
@@ -674,7 +683,7 @@ function exListHTML(s){
     if(o.sort==='recent'&&sa.last!==sb.last)return sa.last<sb.last?1:-1;
     if(o.sort==='used'&&sa.n!==sb.n)return sb.n-sa.n;
     if(o.sort==='cat'&&a.cat!==b.cat)return a.cat.localeCompare(b.cat);
-    return a.name.localeCompare(b.name,undefined,{sensitivity:'base',numeric:true});
+    return byName(a.name,b.name);
   });
   if(!L.length)return '<div class="muted center">'+(S.ex.length?'No exercise matches.':'No exercises yet. Tap + to add one.')+'</div>';
   return L.map(function(e){
@@ -728,9 +737,10 @@ function historyHTML(s,e){
   var by={};(getIdx().byEx[s.ex]||[]).forEach(function(x){(by[x.d]||(by[x.d]=[])).push(x.s)});
   var ds=Object.keys(by).sort().reverse();
   if(!ds.length)return '<div class="muted center">No history yet.</div>';
+  var more=ds.length-(s.hn||30);ds=ds.slice(0,s.hn||30);
   return ds.map(function(d){
     return '<div class="hist"><div class="hh"><span>'+esc(fmtLong(d))+'</span><button class="copy" data-act="copyday" data-d="'+d+'">'+ic('copy',15)+'Copy</button></div><div class="card">'+by[d].map(function(x,i){return setRow(x,i+1)}).join('')+'</div></div>';
-  }).join('');
+  }).join('')+(more>0?'<button class="addmore" data-act="morehist">Show older ('+more+(more===1?' day':' days')+')</button>':'');
 }
 function recordsHTML(s,e){
   var R=records(s.ex);
@@ -786,7 +796,7 @@ function moreHTML(s,e){
 /* global charts */
 function rangeOf(s){
   var a=s.anchor,d=parse(a),Y=d.getFullYear(),M=d.getMonth();
-  if(s.range==='All'){var ks=Object.keys(S.days).sort();return {from:ks[0]||today(),to:today()}}
+  if(s.range==='All'){var ks=Object.keys(S.days).sort();var last=ks[ks.length-1];return {from:ks[0]||today(),to:last>today()?last:today()}}
   if(s.range==='Year')return {from:Y+'-01-01',to:Y+'-12-31'};
   if(s.range==='Month')return {from:ymd(new Date(Y,M,1,12)),to:ymd(new Date(Y,M+1,0,12))};
   if(s.range==='Week'){var st=addDays(a,-d.getDay());return {from:st,to:addDays(st,6)}}
@@ -930,7 +940,7 @@ var shown=0;
 function renderFresh(){['#inW','#inR'].forEach(function(q){var i=$(q);if(i)i.removeAttribute('id')});render()}
 function render(){
   syncDraft();
-  var keep={};document.querySelectorAll('[data-sk]').forEach(function(e){keep[e.dataset.sk]=e.scrollTop});
+  var keep={},keepX={};document.querySelectorAll('[data-sk]').forEach(function(e){keep[e.dataset.sk]=e.scrollTop;var h=e.querySelector('.hscroll');if(h)keepX[e.dataset.sk]=h.scrollLeft});
   var gone=V.stack.length<shown?$('#layer').lastElementChild:null,tops=[];
   if(gone)gone.querySelectorAll('.scroll,.tbody').forEach(function(e){tops.push([e,e.scrollTop])});
   $('#app').innerHTML=dashHTML();
@@ -938,7 +948,7 @@ function render(){
   $('#layer').innerHTML=V.stack.map(function(s,i){var h=screenHTML(s,i);return '<div>'+(i<shown?h.replace(/class="(screen|scrim)/g,'class="still $1'):h)+'</div>'}).join('');
   shown=V.stack.length;
   if(gone)leave(gone,tops);
-  document.querySelectorAll('[data-sk]').forEach(function(e){if(keep[e.dataset.sk]!=null)e.scrollTop=keep[e.dataset.sk]});
+  document.querySelectorAll('[data-sk]').forEach(function(e){if(keep[e.dataset.sk]!=null)e.scrollTop=keep[e.dataset.sk];var h=e.querySelector('.hscroll');if(h&&keepX[e.dataset.sk])h.scrollLeft=keepX[e.dataset.sk]});
   setTleft();if(T.run)ensureTick();
 }
 function leave(node,tops){
@@ -1128,6 +1138,8 @@ var ACT={
     var s=topEx(),w=num($('#inW').value),r=parseInt($('#inR').value,10);
     if(isNaN(w)||w<0){toast('Enter a valid weight');return}
     if(isNaN(r)||r<1){toast('Enter at least 1 rep');return}
+    if(w>2000){toast('Weight can be at most 2.000 kg');return}
+    if(r>1000){toast('Reps can be at most 1.000');return}
     w=r2(w);var msg;
     if(s.edit){updSet(V.date,s.edit,w,r);s.edit=null;msg='Set updated'}
     else{
@@ -1149,6 +1161,7 @@ var ACT={
     if(s.edit===x.id){s.edit=null}else{s.edit=x.id;s.w=x.w;s.r=x.r}
     renderFresh();
   },
+  morehist:function(){var s=topEx();s.hn=(s.hn||30)+30;render()},
   copyday:function(d){copyDayAct(d.d,V.date,topEx().ex)},
   cmet:function(d){var s=topEx();s.cm=d.m;s.sel=null;render()},
   crng:function(d){var s=topEx();s.cr=d.r;s.sel=null;render()},
@@ -1243,13 +1256,13 @@ async function flush(){
     var keys=Object.keys(S.pending);
     if(keys.length)setSync('busy');
     for(var i=0;i<keys.length;i++){
-      var key=keys[i],body=bodyFor(key),ref=COL.doc(key);
+      var key=keys[i],v=S.pending[key],body=bodyFor(key),ref=COL.doc(key);
       if(body===null)await ref.delete();else await ref.set(body);
-      delete S.pending[key];save();
+      if(S.pending[key]===v)delete S.pending[key];
     }
     syncErrored=false;setSync('on');
   }catch(err){syncErrored=true;setSync('err')}
-  finally{flushing=false}
+  finally{flushing=false;save()}
   if(!syncErrored&&Object.keys(S.pending).length)flushSoon();
 }
 function localDocIds(){
@@ -1357,6 +1370,9 @@ async function importDb(bytes){
   });
   Object.keys(old.days).forEach(function(d){
     var seen={};((days[d]||{}).sets||[]).forEach(function(s){var k=s.ex+'|'+s.w+'|'+s.r;seen[k]=(seen[k]||0)+1});
+    // sets already known to come from the file claim their own copy first
+    var fileKey={};((days[d]||{}).sets||[]).forEach(function(s){fileKey[s.id]=s.ex+'|'+s.w+'|'+s.r});
+    old.days[d].sets.forEach(function(s){var k=fileKey[s.id];if(k&&seen[k])seen[k]--});
     old.days[d].sets.forEach(function(s){
       if(s.id.indexOf('fs')===0||!map[s.ex])return;
       var k=map[s.ex]+'|'+s.w+'|'+s.r;if(seen[k]){seen[k]--;return}
@@ -1458,7 +1474,7 @@ document.addEventListener('click',function(e){
 var seenDay=today();
 document.addEventListener('visibilitychange',function(){
   var t=today();if(document.hidden||t===seenDay)return;
-  if(V.date===seenDay)V.date=t;seenDay=t;render();
+  if(V.date===seenDay){V.date=t;V.stack.forEach(function(x){if(x.t==='ex')x.edit=null})}seenDay=t;render();
 });
 /* 7: iOS can leave the page shifted after the keyboard closes */
 document.addEventListener('focusout',function(){setTimeout(function(){var a=document.activeElement;if(!a||a.tagName!=='INPUT')window.scrollTo(0,0)},80)});
