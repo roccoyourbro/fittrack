@@ -100,6 +100,22 @@ input{font:inherit;color:inherit}
 .sum span+span::before{content:"·";margin-right:6px;color:var(--ink3)}
 .addmore{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;height:48px;border-radius:14px;border:1.5px dashed var(--line);color:var(--ink2);font:600 14px var(--f-ui)}
 .addmore:active{background:var(--surface2)}
+.delw{margin-left:auto;display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 11px;border-radius:99px;background:var(--surface2);color:var(--danger);font:700 12.5px var(--f-ui)}
+.sum{align-items:center}
+/* pick sets to copy or delete */
+.selbar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:14px 2px 10px}
+.selbar span{color:var(--ink2);font:600 13px var(--f-ui)}
+.pickcard{margin-bottom:10px;padding:4px 14px}
+.pick{display:flex;align-items:center;gap:12px;width:100%;min-height:44px;font-variant-numeric:tabular-nums}
+.pick.head{min-height:48px;border-bottom:1px solid var(--line)}
+.pick .sn{width:18px;color:var(--ink3);font:600 12px var(--f-ui)}
+.pick .sw,.pick .sr{flex:1;text-align:right;color:var(--ink3);font-size:13px}
+.pick b{color:var(--ink);font:700 17px var(--f-ui);margin-right:2px}
+.box{flex:none;width:22px;height:22px;border-radius:7px;border:1.5px solid var(--ink3);display:grid;place-items:center;font:800 14px/1 var(--f-ui)}
+.on>.box,.some>.box{background:var(--pill);border-color:var(--pill);color:var(--on-pill)}
+.foot{flex:none;display:flex;padding:10px var(--gxr) calc(12px + env(safe-area-inset-bottom,0px)) var(--gx);border-top:1px solid var(--line);background:var(--surface)}
+.btn:disabled{opacity:.4;cursor:default}
+.btn.del{background:var(--danger);color:var(--surface)}
 .empty{min-height:60%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:34px;padding:30px 0}
 .bigact{display:flex;flex-direction:column;align-items:center;gap:12px;color:var(--ink2);font:600 15px var(--f-ui);padding:10px 20px;border-radius:18px}
 .bigact:active{background:var(--surface2)}
@@ -364,14 +380,22 @@ function delSet(date,id){
   if(!day.sets.length)delete S.days[date];
   mark('d-'+date);save();flushSoon();
 }
-function copySets(from,to,exId){
+function copySets(from,to,exId,ids){
   var src=S.days[from];if(!src)return 0;
-  var list=src.sets.filter(function(s){return !exId||s.ex===exId}).map(function(s){return {ex:s.ex,w:s.w,r:s.r}});
+  var list=src.sets.filter(function(s){return (!exId||s.ex===exId)&&(!ids||ids[s.id])}).map(function(s){return {ex:s.ex,w:s.w,r:s.r}});
   if(!list.length)return 0;
   leaveSample();
   var day=S.days[to]||(S.days[to]={sets:[]});
   list.forEach(function(s){day.sets.push({id:uid(),ex:s.ex,w:s.w,r:s.r})});
   mark('d-'+to);save();flushSoon();return list.length;
+}
+function delSets(date,ids){
+  var day=S.days[date];if(!day)return 0;
+  var n=day.sets.length;day.sets=day.sets.filter(function(s){return !ids[s.id]});
+  n-=day.sets.length;if(!n)return 0;
+  if(!day.sets.length)delete S.days[date];
+  if(!S.sample)mark('d-'+date);
+  save();flushSoon();return n;
 }
 function addEx(name,cat){
   leaveSample();var e={id:uid(),name:name,cat:cat};S.ex.push(e);mark('ex-'+e.id);save();flushSoon();return e;
@@ -476,7 +500,7 @@ function dayHTML(d){
     body='<div class="empty"><button class="bigact" data-act="startw">'+ic('newW',46)+'<span>Start New Workout</span></button><button class="bigact" data-act="copyprev">'+ic('copy',46)+'<span>Copy Previous Workout</span></button></div>';
   }else{
     var vol=0,n=0;day.sets.forEach(function(s){vol+=s.w*s.r;n++});
-    body='<div class="sum"><span>'+groups.length+(groups.length===1?' exercise':' exercises')+'</span><span>'+n+(n===1?' set':' sets')+'</span><span>'+fmt(Math.round(vol))+' kg</span></div>'+
+    body='<div class="sum"><span>'+groups.length+(groups.length===1?' exercise':' exercises')+'</span><span>'+n+(n===1?' set':' sets')+'</span><span>'+fmt(Math.round(vol))+' kg</span><button class="delw" data-act="delwork">'+ic('trash',15)+'Delete</button></div>'+
       groups.map(function(g){var e=exById(g.ex);
         return '<div class="card exc" role="button" tabindex="0" data-act="openex" data-ex="'+g.ex+'">'+exHead(e)+g.sets.map(function(x){return setRow(x.s,x.n)}).join('')+'</div>'}).join('')+
       '<button class="addmore" data-act="startw">'+ic('plus',18)+'Add exercise</button>';
@@ -497,6 +521,8 @@ function screenHTML(s,i){
   var k=i+':'+s.t;
   switch(s.t){
     case 'calendar':return calHTML(s,k);
+    case 'copy':return copyHTML(s,k);
+    case 'del':return delHTML(s,k);
     case 'choose':return chooseHTML(s,k);
     case 'add':return addHTML(s,k);
     case 'ex':return exHTML(s,k);
@@ -517,14 +543,50 @@ function calHTML(s,k){
   }
   var total=Object.keys(S.days).length,day=S.days[s.sel],groups=day?groupByEx(day.sets):[];
   var mname=new Date(Y,M-1,1,12).toLocaleDateString('en-US',{month:'long',year:'numeric'});
-  return '<div class="screen">'+hdr(xbtn(),'Calendar',tbtn())+'<div class="scroll" data-sk="'+k+'">'+
+  return '<div class="screen">'+hdr(xbtn(),s.pick?'Copy from':'Calendar',tbtn())+'<div class="scroll" data-sk="'+k+'">'+
     '<div class="mhead"><button class="ib" data-act="cmprev" aria-label="Previous month">'+ic('chevL')+'</button><h2>'+mname+'</h2><button class="todaybtn" data-act="cmtoday">Today</button><button class="ib" data-act="cmnext" aria-label="Next month">'+ic('chevR')+'</button></div>'+
     '<div class="dow"><span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span></div><div class="grid">'+cells+'</div>'+
     '<div class="wbar"><button class="ib" data-act="cwprev" aria-label="Previous workout">'+ic('chevL')+'</button><span>'+total+(total===1?' workout':' workouts')+'</span><button class="ib" data-act="cwnext" aria-label="Next workout">'+ic('chevR')+'</button></div>'+
-    '<div class="dhead"><span>'+esc(fmtLong(s.sel))+'</span><button class="openbtn" data-act="copen">Open day</button></div>'+
+    '<div class="dhead"><span>'+esc(fmtLong(s.sel))+'</span>'+(!s.pick?'<button class="openbtn" data-act="copen">Open day</button>':groups.length&&s.sel!==V.date?'<button class="openbtn" data-act="copen">Use this day</button>':'')+'</div>'+
     (groups.length?groups.map(function(g){return '<div class="card dcard">'+exHead(exById(g.ex))+g.sets.map(function(x){return setRow(x.s,x.n)}).join('')+'</div>'}).join(''):'<div class="muted center">No workout logged on this day.</div>')+
     '</div></div>';
 }
+
+/* pick sets to copy or delete */
+function daySets(d){return S.days[d]?S.days[d].sets:[]}
+function chosen(s,d){return daySets(d).filter(function(x){return s.sel[x.id]})}
+function allOf(d){var m={};daySets(d).forEach(function(x){m[x.id]=1});return m}
+function plural(n){return n+(n===1?' set':' sets')}
+function shortDay(d){var l=dayLabel(d);return /^(Today|Yesterday|Tomorrow)$/.test(l)?l.toLowerCase():fmtMD(d)}
+function box(cls,act,data,label,body){
+  var on=cls==='on'?'true':cls==='some'?'mixed':'false';
+  return '<button class="pick '+cls+(data.head?' head':'')+'" data-act="'+act+'" '+data.attr+' role="checkbox" aria-checked="'+on+'"'+(label?' aria-label="'+esc(label)+'"':'')+'><span class="box" aria-hidden="true">'+(cls==='on'?'✓':cls==='some'?'–':'')+'</span>'+body+'</button>';
+}
+function pickList(s,d){
+  var all=daySets(d),n=chosen(s,d).length;
+  return '<div class="selbar"><span>'+n+' of '+plural(all.length)+' selected</span><button class="copy" data-act="pickall">'+(n===all.length?'Clear all':'Select all')+'</button></div>'+
+    groupByEx(all).map(function(g){
+      var e=exById(g.ex),name=e?e.name:'Deleted exercise',c=g.sets.filter(function(x){return s.sel[x.s.id]}).length;
+      return '<div class="card pickcard">'+box(c===g.sets.length?'on':c?'some':'','pickgroup',{head:1,attr:'data-ex="'+g.ex+'"'},'All sets of '+name,'<i class="dot" style="background:'+cv(e?e.cat:'abs')+'"></i><span class="exn">'+esc(name)+'</span>')+
+        g.sets.map(function(x){return box(s.sel[x.s.id]?'on':'','pickset',{attr:'data-id="'+x.s.id+'"'},'','<span class="sn">'+x.n+'</span><span class="sw"><b>'+fmt(x.s.w)+'</b> kg</span><span class="sr"><b>'+x.s.r+'</b> reps</span>')}).join('')+'</div>';
+    }).join('');
+}
+function copyDays(){return Object.keys(S.days).filter(function(d){return d!==V.date&&S.days[d].sets.length}).sort()}
+function copyHTML(s,k){
+  var ks=copyDays(),n=chosen(s,s.from).length;
+  return '<div class="screen">'+hdr(xbtn(),'Copy Workout',tbtn())+'<div class="scroll" data-sk="'+k+'">'+
+    '<div class="lbl">Copy from</div><div class="wbar"><button class="ib" data-act="srcprev" aria-label="Older workout"'+(ks.some(function(d){return d<s.from})?'':' disabled style="opacity:.3"')+'>'+ic('chevL')+'</button><button class="dlabel" data-act="srccal" style="font-size:15px;padding:4px 0">'+esc(dayLabel(s.from))+'<span class="dsub">Tap to open calendar</span></button><button class="ib" data-act="srcnext" aria-label="Newer workout"'+(ks.some(function(d){return d>s.from})?'':' disabled style="opacity:.3"')+'>'+ic('chevR')+'</button></div>'+
+    (daySets(s.from).length?pickList(s,s.from):'<div class="muted center">No workout on this day.</div>')+
+    '</div><div class="foot"><button class="btn pri" data-act="docopy"'+(n?'':' disabled')+'>'+(n?'Copy '+plural(n)+' to '+esc(shortDay(V.date)):'Select sets to copy')+'</button></div></div>';
+}
+function delHTML(s,k){
+  var n=chosen(s,V.date).length,all=n&&n===daySets(V.date).length;
+  return '<div class="screen">'+hdr(xbtn(),'Delete Workout',tbtn())+'<div class="scroll" data-sk="'+k+'">'+
+    '<div class="chip-date">'+ic('cal',15)+esc(dayLabel(V.date))+'</div>'+pickList(s,V.date)+
+    '</div><div class="foot"><button class="btn '+(s.confirm?'del':'danger')+'" data-act="dodel"'+(n?'':' disabled')+'>'+ic('trash',18)+(!n?'Select sets to delete':(s.confirm?'Tap again to delete ':'Delete ')+(all?'all ':'')+plural(n))+'</button></div></div>';
+}
+function pickDay(s){return s.t==='copy'?s.from:V.date}
+function setSource(s,d){s.from=d;s.sel=allOf(d);var p=$('[data-sk="'+(V.stack.indexOf(s))+':copy"]');if(p)p.scrollTop=0}
 
 /* choose exercise */
 function exListHTML(s){
@@ -863,9 +925,28 @@ var ACT={
   dtoday:function(){goDate(today())},
   startw:function(){push({t:'choose',q:'',cats:[]})},
   copyprev:function(){
-    var ks=Object.keys(S.days).filter(function(d){return d<V.date&&S.days[d].sets.length}).sort();
-    if(!ks.length){toast('No previous workout to copy');return}
-    copyDayAct(ks[ks.length-1],V.date);
+    var ks=copyDays();
+    if(!ks.length){toast('No other workout to copy');return}
+    var before=ks.filter(function(d){return d<V.date}),from=before.length?before[before.length-1]:ks[0];
+    push({t:'copy',from:from,sel:allOf(from)});
+  },
+  srcprev:function(){var s=top(),l=copyDays().filter(function(d){return d<s.from});if(l.length){setSource(s,l[l.length-1]);render()}},
+  srcnext:function(){var s=top(),l=copyDays().filter(function(d){return d>s.from});if(l.length){setSource(s,l[0]);render()}},
+  srccal:function(){var s=top();push({t:'calendar',pick:true,sel:s.from,month:s.from.slice(0,7)})},
+  docopy:function(){var s=top(),from=s.from,n=copySets(from,V.date,null,s.sel);if(!n){toast('Nothing to copy');return}V.stack.pop();render();toast('Copied '+plural(n)+' to '+shortDay(V.date))},
+  delwork:function(){push({t:'del',sel:{},confirm:false})},
+  pickset:function(d){var s=top();if(s.sel[d.id])delete s.sel[d.id];else s.sel[d.id]=1;s.confirm=false;render()},
+  pickgroup:function(d){
+    var s=top(),l=daySets(pickDay(s)).filter(function(x){return x.ex===d.ex}),on=l.every(function(x){return s.sel[x.id]});
+    l.forEach(function(x){if(on)delete s.sel[x.id];else s.sel[x.id]=1});s.confirm=false;render();
+  },
+  pickall:function(){var s=top(),day=pickDay(s);s.sel=chosen(s,day).length===daySets(day).length?{}:allOf(day);s.confirm=false;render()},
+  dodel:function(){
+    var s=top();if(!chosen(s,V.date).length)return;
+    if(!s.confirm){s.confirm=true;render();return}
+    var n=delSets(V.date,s.sel);
+    if(daySets(V.date).length){s.sel={};s.confirm=false}else V.stack.pop();
+    render();toast('Deleted '+plural(n));
   },
   cal:function(){push({t:'calendar',sel:V.date,month:V.date.slice(0,7)})},
   charts:function(){push({t:'charts',range:'All',anchor:today(),cat:null})},
@@ -887,7 +968,11 @@ var ACT={
     if(!ks.length){toast('No later workout');return}
     s.sel=ks[0];s.month=s.sel.slice(0,7);render();
   },
-  copen:function(){var s=top();V.date=s.sel;V.stack=[];render()},
+  copen:function(){
+    var s=top();
+    if(s.pick){V.stack.pop();setSource(top(),s.sel);render();return}
+    V.date=s.sel;V.stack=[];render();
+  },
 
   /* choose / add */
   pickex:function(d){openEx(d.ex)},
