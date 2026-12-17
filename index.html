@@ -39,6 +39,7 @@ input{font:inherit;color:inherit}
 @media (min-width:560px){.shell{border-inline:1px solid var(--line)}}
 .app,.screen{position:absolute;inset:0;display:flex;flex-direction:column;background:var(--bg)}
 .screen{animation:up .22s ease-out}
+.still{animation:none!important}
 @keyframes up{from{transform:translateY(14px);opacity:0}to{transform:none;opacity:1}}
 .scrim{position:absolute;inset:0;background:var(--scrim);animation:fade .2s ease-out}
 @keyframes fade{from{opacity:0}to{opacity:1}}
@@ -769,11 +770,14 @@ function syncDraft(){
   if(w){var a=num(w.value);if(!isNaN(a))s.w=Math.max(0,a)}
   if(r){var b=parseInt(r.value,10);if(!isNaN(b))s.r=Math.max(0,b)}
 }
+var shown=0;
 function render(){
   syncDraft();
   var keep={};document.querySelectorAll('[data-sk]').forEach(function(e){keep[e.dataset.sk]=e.scrollTop});
   $('#app').innerHTML=dashHTML();
-  $('#layer').innerHTML=V.stack.map(screenHTML).join('');
+  // only a newly opened screen animates; redraws of open screens stay still
+  $('#layer').innerHTML=V.stack.map(function(s,i){var h=screenHTML(s,i);return i<shown?h.replace(/class="(screen|scrim)/g,'class="still $1'):h}).join('');
+  shown=V.stack.length;
   document.querySelectorAll('[data-sk]').forEach(function(e){if(keep[e.dataset.sk]!=null)e.scrollTop=keep[e.dataset.sk]});
   setTleft();if(T.run)ensureTick();
 }
@@ -843,7 +847,7 @@ var ACT={
   /* choose / add */
   pickex:function(d){openEx(d.ex)},
   exinfo:function(d){openEx(d.ex,'more')},
-  chip:function(d){var s=top(),i=s.cats.indexOf(d.cat);if(i>=0)s.cats.splice(i,1);else s.cats.push(d.cat);render()},
+  chip:function(d){var s=top();s.cats=s.cats[0]===d.cat?[]:[d.cat];render()},
   sortmenu:function(){var s=top();s.menu=!s.menu;render()},
   setsort:function(d){S.cfg.sort=d.k;top().menu=false;mark('cfg');save();flushSoon();render()},
   settog:function(d){S.cfg[d.k]=!S.cfg[d.k];mark('cfg');save();flushSoon();render()},
