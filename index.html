@@ -89,7 +89,13 @@ input{font:inherit;color:inherit}
 .set .sw,.set .sr{text-align:right;color:var(--ink3);font-size:13px}
 .set b{color:var(--ink);font:700 17px var(--f-ui);margin-right:2px}
 .set.on{background:var(--surface2);border-radius:10px}
-.setbtn{display:block;width:100%;padding:0 8px;margin:0 -8px;width:calc(100% + 16px)}
+.setlist{margin:18px calc(-1 * var(--gxr)) 0 calc(-1 * var(--gx));border-top:1px solid var(--line);background:var(--surface)}
+.set.setbtn{display:grid;grid-template-columns:24px 26px 30px 1fr 100px;column-gap:8px;width:100%;min-height:58px;padding:0 var(--gxr) 0 var(--gx);border-bottom:1px solid var(--line);text-align:left}
+.set.setbtn.on{border-radius:0}
+.set.setbtn .se{color:var(--ink3);display:flex}
+.set.setbtn .st{display:flex}
+.set.setbtn .sn{color:var(--ink);font:600 18px var(--f-ui)}
+.set.setbtn b{font:600 21px var(--f-ui)}
 .sum{display:flex;gap:6px;flex-wrap:wrap;margin:2px 0 12px;color:var(--ink2);font:600 13px var(--f-ui)}
 .sum span+span::before{content:"·";margin-right:6px;color:var(--ink3)}
 .addmore{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;height:48px;border-radius:14px;border:1.5px dashed var(--line);color:var(--ink2);font:600 14px var(--f-ui)}
@@ -130,6 +136,9 @@ input{font:inherit;color:inherit}
 input{font-size:16px!important}
 button,[role=button]{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 #inW,#inR{font-size:26px!important}
+:root{padding-bottom:0}
+.tabbar{padding-bottom:calc(8px + env(safe-area-inset-bottom,0px))}
+.screen>.scroll:last-child{padding-bottom:calc(24px + env(safe-area-inset-bottom,0px))}
 /* chips & segmented */
 .chips{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:6px 0 4px}
 .chips.left{justify-content:flex-start}
@@ -282,6 +291,7 @@ var P={
   info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.8v.2"/>',
   star:'<path d="M12 3.8l2.5 5.2 5.7.8-4.1 4 1 5.7L12 16.8l-5.1 2.7 1-5.7-4.1-4 5.7-.8z"/>',
   refresh:'<path d="M4.5 12a7.5 7.5 0 0113-5L19.5 9M19.5 4v5h-5M19.5 12a7.5 7.5 0 01-13 5L4.5 15M4.5 20v-5h5"/>',
+  edit:'<path d="M11 5H7a2.5 2.5 0 00-2.5 2.5v9A2.5 2.5 0 007 19h9a2.5 2.5 0 002.5-2.5V13M10 14l.7-3L18 3.8a1.6 1.6 0 012.3 2.3L13 13.300z"/>',
   swap:'<path d="M8 20V5M4 9l4-4 4 4M16 4v15M12 15l4 4 4-4"/>',
   gear:'<circle cx="12" cy="12" r="3"/><path d="M12 3v2.4M12 18.6V21M3 12h2.4M18.6 12H21M5.6 5.6l1.7 1.7M16.7 16.7l1.7 1.7M5.6 18.4l1.7-1.7M16.7 7.3l1.7-1.7"/>',
   copy:'<rect x="8.5" y="8.5" width="11" height="11" rx="2.6"/><path d="M15.5 8.5v-2a2 2 0 00-2-2h-7a2 2 0 00-2 2v7a2 2 0 002 2h2"/>',
@@ -455,7 +465,7 @@ function tbtn(){return '<button class="ib tbtn" data-act="timer" aria-label="Ope
 function xbtn(){return '<button class="ib" data-act="pop" aria-label="Close">'+ic('x')+'</button>'}
 function tab(act,icon,label,on,cls){return '<button class="tab '+(cls||'')+(on?' on':'')+'" data-act="'+act+'" '+(on?'aria-current="page"':'')+'>'+(cls==='start'?'<span class="plus">'+ic(icon,24)+'</span>':ic(icon,24))+'<span>'+label+'</span></button>'}
 function setRow(s,n,on,act){
-  var pr=getIdx().pr[s.id],body='<span class="st">'+(pr?ic('star',16,1):'')+'</span><span class="sn">'+n+'</span><span class="sw"><b>'+fmt(s.w)+'</b> kg</span><span class="sr"><b>'+s.r+'</b> reps</span>';
+  var pr=getIdx().pr[s.id],body=(act?'<span class="se">'+ic('edit',20)+'</span>':'')+'<span class="st">'+(pr?ic('star',act?22:16,!act):'')+'</span><span class="sn">'+n+'</span><span class="sw"><b>'+fmt(s.w)+'</b> kg</span><span class="sr"><b>'+s.r+'</b> reps</span>';
   return act?'<button class="set setbtn'+(on?' on':'')+'" data-act="'+act+'" data-id="'+s.id+'">'+body+'</button>':'<div class="set">'+body+'</div>';
 }
 function exHead(e){return '<div class="exh"><i class="dot" style="background:'+cv(e?e.cat:'abs')+'"></i><span class="exn">'+esc(e?e.name:'Deleted exercise')+'</span></div>'}
@@ -577,8 +587,7 @@ function trackHTML(s,e){
     '<div class="lbl">Reps</div><div class="stepper"><button class="sbtn" data-act="rdec" aria-label="Decrease reps">'+ic('minus',22)+'</button><input id="inR" class="sinp" inputmode="numeric" autocomplete="off" value="'+s.r+'" aria-label="Reps"><button class="sbtn" data-act="rinc" aria-label="Increase reps">'+ic('plus',22)+'</button></div>'+
     '<div class="btnrow"><button class="btn pri" data-act="saveset">'+(s.edit?'Update':'Save')+'</button><button class="btn" data-act="clearset">'+(s.edit?'Cancel':'Clear')+'</button></div>'+
     (s.edit?'<button class="btn danger wide" data-act="delset">'+ic('trash',18)+'Delete set</button>':'')+
-    '<div class="sech">Sets · '+sets.length+'</div>'+
-    (sets.length?'<div class="card" style="padding:6px 14px">'+sets.map(function(x,i){return setRow(x,i+1,s.edit===x.id,'editset')}).join('')+'</div><div class="muted" style="font-size:12.5px;margin:8px 2px">Tap a set to edit it.</div>':'<div class="muted center">No sets for this exercise on this day.</div>');
+    (sets.length?'<div class="setlist">'+sets.map(function(x,i){return setRow(x,i+1,s.edit===x.id,'editset')}).join('')+'</div>':'<div class="muted center">No sets for this exercise on this day.</div>');
 }
 function historyHTML(s,e){
   var by={};(getIdx().byEx[s.ex]||[]).forEach(function(x){(by[x.d]||(by[x.d]=[])).push(x.s)});
@@ -768,8 +777,9 @@ function timerSettings(){
 function timerHTML(s){
   var modes=[['rest','Rest Timer'],['emom','EMOM'],['amrap','AMRAP'],['tabata','Tabata']];
   return '<div class="scrim" data-act="pop"></div><div class="screen sheet">'+
-    hdr(xbtn(),s.set?'Timer Settings':({rest:'Rest Timer',emom:'EMOM',amrap:'AMRAP',tabata:'Tabata'})[T.mode],'<button class="ib" data-act="treset" aria-label="Reset timer">'+ic('refresh')+'</button><button class="ib" data-act="tset" aria-label="Timer settings">'+ic('gear')+'</button>')+
+    hdr(xbtn(),s.set?'Timer Settings':({rest:'Rest Timer',emom:'EMOM',amrap:'AMRAP',tabata:'Tabata'})[T.mode],'<button class="ib" data-act="treset" aria-label="Reset timer">'+ic('refresh')+'</button>')+
     '<div class="tbody" id="tbody">'+timerBody()+'</div>'+
+    (s.set?'':'<button class="btn wide" data-act="tset" style="flex:none;margin:0 var(--gxr) 10px var(--gx);width:auto">Timer settings</button>')+
     '<div class="tabbar modes">'+modes.map(function(m){return '<button class="tab'+(T.mode===m[0]?' on':'')+'" data-act="tmode" data-m="'+m[0]+'">'+m[1]+'</button>'}).join('')+'</div></div>';
 }
 
@@ -782,6 +792,7 @@ function syncDraft(){
   if(r){var b=parseInt(r.value,10);if(!isNaN(b))s.r=Math.max(0,b)}
 }
 var shown=0;
+function renderFresh(){['#inW','#inR'].forEach(function(q){var i=$(q);if(i)i.removeAttribute('id')});render()}
 function render(){
   syncDraft();
   var keep={};document.querySelectorAll('[data-sk]').forEach(function(e){keep[e.dataset.sk]=e.scrollTop});
@@ -885,7 +896,7 @@ var ACT={
   sortmenu:function(){var s=top();s.menu=!s.menu;render()},
   setsort:function(d){S.cfg.sort=d.k;top().menu=false;mark('cfg');save();flushSoon();render()},
   settog:function(d){S.cfg[d.k]=!S.cfg[d.k];mark('cfg');save();flushSoon();render()},
-  data:function(){push({t:'data'})},
+  data:function(){ready=null;dbMsg='';push({t:'data'})},
   pickfile:function(){filePick.click()},
   exportdb:function(){exportDb()},
   savefile:function(){saveFile()},
@@ -921,14 +932,14 @@ var ACT={
     var s=topEx();
     if(s.edit){s.edit=null;var l=(getIdx().byEx[s.ex]||[]),b=l.length?l[l.length-1].s:null;s.w=b?b.w:0;s.r=b?b.r:8}
     else{s.w=0;s.r=0}
-    render();
+    renderFresh();
   },
-  delset:function(){var s=topEx();delSet(V.date,s.edit);s.edit=null;render();toast('Set deleted')},
+  delset:function(){var s=topEx();delSet(V.date,s.edit);s.edit=null;renderFresh();toast('Set deleted')},
   editset:function(d){
     var s=topEx(),sets=S.days[V.date]?S.days[V.date].sets:[],x=sets.filter(function(y){return y.id===d.id})[0];
     if(!x)return;
     if(s.edit===x.id){s.edit=null}else{s.edit=x.id;s.w=x.w;s.r=x.r}
-    render();
+    renderFresh();
   },
   copyday:function(d){copyDayAct(d.d,V.date,topEx().ex)},
   cmet:function(d){var s=topEx();s.cm=d.m;s.sel=null;render()},
@@ -1122,7 +1133,7 @@ async function importDb(bytes){
   var used={};Object.keys(old.days).forEach(function(d){old.days[d].sets.forEach(function(s){if(s.id.indexOf('fs')!==0)used[s.ex]=1})});
   var extra=[];old.ex.forEach(function(e){
     var m=byName[e.name.toLowerCase()];
-    if(m)map[e.id]=m;else if(e.id.indexOf('fn')!==0||used[e.id]){var id=have[e.id]?uid():e.id;map[e.id]=id;extra.push({id:id,name:e.name,cat:e.cat,h:e.h})}
+    if(m)map[e.id]=m;else if((e.id.indexOf('fn')!==0&&e.id.indexOf('sx')!==0)||used[e.id]){var id=have[e.id]?uid():e.id;map[e.id]=id;extra.push({id:id,name:e.name,cat:e.cat,h:e.h})}
   });
   Object.keys(old.days).forEach(function(d){
     var seen={};((days[d]||{}).sets||[]).forEach(function(s){var k=s.ex+'|'+s.w+'|'+s.r;seen[k]=(seen[k]||0)+1});
@@ -1216,6 +1227,20 @@ filePick.addEventListener('change',function(){
   var f=filePick.files[0];if(!f||busy)return;busy=true;say('Reading '+f.name+'…');
   f.arrayBuffer().then(function(b){return importDb(new Uint8Array(b))}).then(say,function(e){say('Could not import this file: '+(e&&e.message||e))}).then(function(){busy=false;filePick.value=''});
 });
+
+/* 5: tapping outside closes the sort menu */
+document.addEventListener('click',function(e){
+  var t=V.stack[V.stack.length-1];
+  if(t&&t.menu&&e.target.isConnected&&!e.target.closest('.smenu,[data-act=sortmenu]')){t.menu=false;var m=$('.smenu');if(m)m.remove()}
+},true);
+/* 6: an app left open overnight moves on to the new day */
+var seenDay=today();
+document.addEventListener('visibilitychange',function(){
+  var t=today();if(document.hidden||t===seenDay)return;
+  if(V.date===seenDay)V.date=t;seenDay=t;render();
+});
+/* 7: iOS can leave the page shifted after the keyboard closes */
+document.addEventListener('focusout',function(){setTimeout(function(){var a=document.activeElement;if(!a||a.tagName!=='INPUT')window.scrollTo(0,0)},80)});
 
 render();
 initSync();
