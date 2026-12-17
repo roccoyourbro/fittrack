@@ -116,6 +116,15 @@ input{font:inherit;color:inherit}
 .foot{flex:none;display:flex;padding:10px var(--gxr) calc(12px + env(safe-area-inset-bottom,0px)) var(--gx);border-top:1px solid var(--line);background:var(--surface)}
 .btn:disabled{opacity:.4;cursor:default}
 .btn.del{background:var(--danger);color:var(--surface)}
+/* backup screen */
+.finfo{margin-top:22px;padding:2px 14px}
+.frow{display:flex;justify-content:space-between;gap:14px;padding:12px 0;border-bottom:1px solid var(--line)}
+.frow:last-child{border-bottom:0}
+.frow>span{color:var(--ink2);font:600 13.5px var(--f-ui)}
+.frow div{text-align:right;min-width:0;overflow-wrap:anywhere}
+.frow b{display:block;font:700 14px var(--f-ui)}
+.frow small{display:block;color:var(--ink3);font-size:12px}
+.hint{margin:6px 2px 0;color:var(--ink3);font-size:12.5px}
 .empty{min-height:60%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:34px;padding:30px 0}
 .bigact{display:flex;flex-direction:column;align-items:center;gap:12px;color:var(--ink2);font:600 15px var(--f-ui);padding:10px 20px;border-radius:18px}
 .bigact:active{background:var(--surface2)}
@@ -528,7 +537,7 @@ function screenHTML(s,i){
     case 'ex':return exHTML(s,k);
     case 'charts':return chartsHTML(s,k);
     case 'timer':return timerHTML(s);
-    case 'data':return '<div class="screen">'+hdr(xbtn(),'FitNotes file',tbtn())+'<div class="scroll"><p class="muted">Import your .fitnotesdb backup to load every exercise and workout. Sets you logged here are kept.</p><div class="btnrow"><button class="btn pri" data-act="pickfile">Import file</button><button class="btn" data-act="exportdb">Export file</button></div>'+(ready?'<div class="btnrow"><button class="btn pri" data-act="savefile">Save file</button></div>':'')+'<p class="muted" role="status">'+esc(dbMsg)+'</p></div></div>';
+    case 'data':return dataHTML(s,k);
   }
   return '';
 }
@@ -587,6 +596,51 @@ function delHTML(s,k){
 }
 function pickDay(s){return s.t==='copy'?s.from:V.date}
 function setSource(s,d){s.from=d;s.sel=allOf(d);var p=$('[data-sk="'+(V.stack.indexOf(s))+':copy"]');if(p)p.scrollTop=0}
+
+/* import, export and delete */
+function fileMeta(){try{return JSON.parse(localStorage.getItem(LS+'.file'))||{}}catch(e){return {}}}
+function setFileMeta(o){try{localStorage.setItem(LS+'.file',JSON.stringify(Object.assign(fileMeta(),o)))}catch(e){}}
+function when(t){return new Date(t).toLocaleString('en-US',{month:'short',day:'numeric',year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})}
+function fileRow(label,main,sub){return '<div class="frow"><span>'+label+'</span><div><b>'+esc(main)+'</b>'+(sub?'<small>'+esc(sub)+'</small>':'')+'</div></div>'}
+function stampRow(label,at,name,none){return at?fileRow(label,when(at),rel(ymd(new Date(at)))+(name?' · '+name:'')):fileRow(label,none)}
+function importedStats(){
+  var sets=0,days=0,used={};
+  Object.keys(S.days).forEach(function(d){S.days[d].sets.forEach(function(x){if(x.id.indexOf('fs')!==0)used[x.ex]=1})});
+  if(!S.sample)Object.keys(S.days).forEach(function(d){var n=S.days[d].sets.filter(function(x){return x.id.indexOf('fs')===0}).length;sets+=n;if(n)days++});
+  return {sets:sets,days:days,ex:S.sample?0:S.ex.filter(function(e){return e.id.indexOf('fn')===0&&!used[e.id]}).length};
+}
+function dataHTML(s,k){
+  var m=fileMeta(),st=importedStats(),hasData=st.sets||st.ex;
+  var del=function(what,label,hint,on){return '<button class="btn '+(s.confirm===what?'del':'danger')+' wide" data-act="rmimport" data-what="'+what+'"'+(on?'':' disabled')+'>'+ic('trash',18)+(s.confirm===what?'Tap again to confirm':label)+'</button><p class="hint">'+hint+'</p>'};
+  return '<div class="screen">'+hdr(xbtn(),'FitNotes file',tbtn())+'<div class="scroll" data-sk="'+k+'"><p class="muted">Import your .fitnotesdb backup to load every exercise and workout. Sets you logged here are kept.</p><div class="btnrow"><button class="btn pri" data-act="pickfile">Import file</button><button class="btn" data-act="exportdb">Export file</button></div>'+(ready?'<div class="btnrow"><button class="btn pri" data-act="savefile">Save file</button></div>':'')+'<p class="muted" role="status">'+esc(dbMsg)+'</p>'+
+    '<div class="card finfo">'+stampRow('Last import',m.importAt,m.importName,hasBase||hasData?'Date not recorded':'Never')+stampRow('Last backup',m.backupAt,m.backupName,'No backup recorded')+fileRow('Imported file',hasBase==null?'Checking…':hasBase?'Stored on this device':'None')+fileRow('Imported data',st.sets?plural(st.sets)+' · '+st.days+(st.days===1?' day':' days'):st.ex?st.ex+(st.ex===1?' exercise':' exercises'):'None')+'</div>'+
+    '<div class="sech">Delete</div>'+
+    del('file','Remove imported file','Your workouts stay. To export again, you need to import a file first.',hasBase)+
+    del('data','Delete imported data','Removes the workouts that came from the file, and the file itself. Sets logged in this app since then stay. Export a backup first if you may want them back.',hasData||hasBase)+
+    '</div></div>';
+}
+function deleteImportedData(){
+  Object.keys(S.days).forEach(function(d){
+    var day=S.days[d],n=day.sets.length;day.sets=day.sets.filter(function(x){return x.id.indexOf('fs')!==0});
+    if(day.sets.length!==n){mark('d-'+d);if(!day.sets.length)delete S.days[d]}
+  });
+  var used={};Object.keys(S.days).forEach(function(d){S.days[d].sets.forEach(function(x){used[x.ex]=1})});
+  S.ex=S.ex.filter(function(e){var keep=e.id.indexOf('fn')!==0||used[e.id];if(!keep)mark('ex-'+e.id);return keep});
+  save();flushSoon();
+}
+async function removeImport(what){
+  if(busy)return;busy=true;ready=null;
+  try{
+    await idbDrop();baseMem=null;hasBase=false;
+    if(what==='data'&&!S.sample)deleteImportedData();
+    say(what==='data'?'Imported data deleted.':'Imported file removed. Your workouts are still here.');
+  }catch(e){say('Could not remove the file: '+(e&&e.message||e))}
+  finally{busy=false}
+}
+function checkBase(){
+  if(baseMem){hasBase=true;return}
+  hasBase=null;idb().then(function(b){hasBase=!!b},function(){hasBase=false}).then(renderSafe);
+}
 
 /* choose exercise */
 function exListHTML(s){
@@ -981,7 +1035,8 @@ var ACT={
   sortmenu:function(){var s=top();s.menu=!s.menu;render()},
   setsort:function(d){S.cfg.sort=d.k;top().menu=false;mark('cfg');save();flushSoon();render()},
   settog:function(d){S.cfg[d.k]=!S.cfg[d.k];mark('cfg');save();flushSoon();render()},
-  data:function(){ready=null;dbMsg='';push({t:'data'})},
+  data:function(){ready=null;dbMsg='';checkBase();push({t:'data',confirm:''})},
+  rmimport:function(d){var s=top();if(s.confirm!==d.what){s.confirm=d.what;render();return}s.confirm='';removeImport(d.what)},
   pickfile:function(){filePick.click()},
   exportdb:function(){exportDb()},
   savefile:function(){saveFile()},
@@ -1188,7 +1243,7 @@ async function initSync(){
 }
 
 /* ---------- FitNotes (.fitnotesdb) import / export ---------- */
-var ready=null,dbMsg='',baseMem=null,busy=false,EPOCH=978307200,STEP='1844674407370955',FIRST='-7378697629483820808';
+var ready=null,dbMsg='',baseMem=null,hasBase=null,busy=false,EPOCH=978307200,STEP='1844674407370955',FIRST='-7378697629483820808';
 var SETS='select s.Z_PK,s.ZEXERCISE,s.ZDATE,s.ZWEIGHTKG,s.ZREPS from ZWORKOUTSET s left join ZWORKOUTEXERCISE w on w.Z_PK=s.ZWORKOUTEXERCISE where (s.ZREPS>0 or s.ZWEIGHTKG>0) and s.ZEXERCISE is not null order by s.ZDATE,w.ZINDEX,s.ZINDEX';
 function say(m){dbMsg=m;render()}
 function loadSql(){
@@ -1203,6 +1258,12 @@ function idb(val){
   return new Promise(function(ok,no){
     var o=indexedDB.open('fittrack',1);o.onupgradeneeded=function(){o.result.createObjectStore('f')};o.onerror=function(){no(o.error)};
     o.onsuccess=function(){var tx=o.result.transaction('f',val?'readwrite':'readonly'),st=tx.objectStore('f'),r=val?st.put(val,'base'):st.get('base');tx.oncomplete=function(){ok(r.result)};tx.onerror=function(){no(tx.error)}};
+  });
+}
+function idbDrop(){
+  return new Promise(function(ok,no){
+    var o=indexedDB.open('fittrack',1);o.onupgradeneeded=function(){o.result.createObjectStore('f')};o.onerror=function(){no(o.error)};
+    o.onsuccess=function(){var tx=o.result.transaction('f','readwrite');tx.objectStore('f').delete('base');tx.oncomplete=function(){ok()};tx.onerror=function(){no(tx.error)}};
   });
 }
 function rows(db,sql,p){var r=db.exec(sql,p);return r.length?r[0].values:[]}
@@ -1303,14 +1364,15 @@ async function exportDb(){
 }
 function saveFile(){
   if(!ready)return;
-  if(navigator.canShare&&navigator.canShare({files:[ready]})){navigator.share({files:[ready]}).then(function(){say('Done.')},function(e){if(e.name!=='AbortError')download()})}
+  if(navigator.canShare&&navigator.canShare({files:[ready]})){navigator.share({files:[ready]}).then(function(){backedUp();say('Done.')},function(e){if(e.name!=='AbortError')download()})}
   else download();
 }
-function download(){var a=document.createElement('a');a.href=URL.createObjectURL(ready);a.download=ready.name;document.body.appendChild(a);a.click();a.remove();say('Exported '+ready.name)}
+function download(){var a=document.createElement('a');a.href=URL.createObjectURL(ready);a.download=ready.name;document.body.appendChild(a);a.click();a.remove();backedUp();say('Exported '+ready.name)}
+function backedUp(){if(ready)setFileMeta({backupAt:Date.now(),backupName:ready.name})}
 var filePick=document.createElement('input');filePick.type='file';filePick.hidden=true;document.body.appendChild(filePick);
 filePick.addEventListener('change',function(){
   var f=filePick.files[0];if(!f||busy)return;busy=true;say('Reading '+f.name+'…');
-  f.arrayBuffer().then(function(b){return importDb(new Uint8Array(b))}).then(say,function(e){say('Could not import this file: '+(e&&e.message||e))}).then(function(){busy=false;filePick.value=''});
+  f.arrayBuffer().then(function(b){return importDb(new Uint8Array(b))}).then(function(m){hasBase=true;setFileMeta({importAt:Date.now(),importName:f.name});say(m)},function(e){say('Could not import this file: '+(e&&e.message||e))}).then(function(){busy=false;filePick.value=''});
 });
 
 /* 5: tapping outside closes the sort menu */
