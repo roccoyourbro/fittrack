@@ -646,7 +646,7 @@ function catsOnDay(d){
   return out.slice(0,4);
 }
 var MUSCLES=['Chest','Back','Shoulders','Biceps','Triceps','Arms','Legs','Abs'];
-function weekOf(d){return addDays(d,-parse(d).getDay())}
+function weekOf(d){return addDays(d,-((parse(d).getDay()+6)%7))}
 function weekStats(start){
   var o={sets:{},days:0,secs:0,dist:0,cal:0,sessions:0};
   for(var i=0;i<7;i++){
@@ -740,7 +740,7 @@ function screenHTML(s,i){
 /* calendar */
 function calHTML(s,k){
   var p=s.month.split('-').map(Number),Y=p[0],M=p[1],first=new Date(Y,M-1,1,12),dim=new Date(Y,M,0).getDate(),cells='',t=today();
-  for(var b=0;b<first.getDay();b++)cells+='<div class="cell out"></div>';
+  for(var b=0;b<(first.getDay()+6)%7;b++)cells+='<div class="cell out"></div>';
   for(var d=1;d<=dim;d++){
     var ds=Y+'-'+pad(M)+'-'+pad(d),dots=catsOnDay(ds).map(function(c){return '<i style="background:'+cv(c)+'"></i>'}).join('');
     cells+='<button class="cell'+(ds===s.sel?' sel':'')+(ds===t?' today':'')+'" data-act="cday" data-d="'+ds+'" aria-label="'+esc(fmtLong(ds))+'"><span class="n">'+d+'</span><span class="dots">'+dots+'</span></button>';
@@ -749,7 +749,7 @@ function calHTML(s,k){
   var mname=new Date(Y,M-1,1,12).toLocaleDateString('en-US',{month:'long',year:'numeric'});
   return '<div class="screen">'+hdr(xbtn(),s.pick?'Copy from':'Calendar',tbtn())+'<div class="scroll" data-sk="'+k+'">'+
     '<div class="mhead"><button class="ib" data-act="cmprev" aria-label="Previous month">'+ic('chevL')+'</button><h2>'+mname+'</h2><button class="todaybtn" data-act="cmtoday">Today</button><button class="ib" data-act="cmnext" aria-label="Next month">'+ic('chevR')+'</button></div>'+
-    '<div class="dow"><span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span></div><div class="grid">'+cells+'</div>'+
+    '<div class="dow"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div><div class="grid">'+cells+'</div>'+
     '<div class="wbar"><button class="ib" data-act="cwprev" aria-label="Previous workout">'+ic('chevL')+'</button><span>'+total+(total===1?' workout':' workouts')+'</span><button class="ib" data-act="cwnext" aria-label="Next workout">'+ic('chevR')+'</button></div>'+
     '<div class="dhead"><span>'+esc(fmtLong(s.sel))+'</span>'+(!s.pick?'<button class="openbtn" data-act="copen">Open day</button>':groups.length&&s.sel!==V.date?'<button class="openbtn" data-act="copen">Use this day</button>':'')+'</div>'+
     (groups.length?groups.map(function(g){return '<div class="card dcard">'+exHead(exById(g.ex))+g.sets.map(function(x){return setRow(x.s,x.n)}).join('')+'</div>'}).join(''):'<div class="muted center">No workout logged on this day.</div>')+
@@ -1019,7 +1019,7 @@ function chartsHTML(s,k){
   }).join('');
   var tile=function(v,l){return '<div class="tile"><b>'+v+'</b><span>'+l+'</span></div>'};
   return '<div class="screen">'+hdr(xbtn(),'Charts',tbtn())+'<div class="scroll" data-sk="'+k+'">'+
-    '<div class="wbar wpick"><button class="ib" data-act="gprev" aria-label="Previous week">'+ic('chevL')+'</button><div>'+fmtW(sel)+' – '+fmtW(to)+'<small>'+(cur?'This week, still in progress':sel===addDays(now,-7)?'Last week':'Sunday to Saturday')+'</small></div><button class="ib" data-act="gnext" aria-label="Next week"'+(sel<latest?'':' disabled')+'>'+ic('chevR')+'</button></div>'+
+    '<div class="wbar wpick"><button class="ib" data-act="gprev" aria-label="Previous week">'+ic('chevL')+'</button><div>'+fmtW(sel)+' – '+fmtW(to)+'<small>'+(cur?'This week, still in progress':sel===addDays(now,-7)?'Last week':'Monday to Sunday')+'</small></div><button class="ib" data-act="gnext" aria-label="Next week"'+(sel<latest?'':' disabled')+'>'+ic('chevR')+'</button></div>'+
     planCard(s)+
     '<section class="card wcard"><h2>Sets per muscle</h2><p class="wsub">'+plural(total)+' · '+nB.toLowerCase()+' '+before+'</p><div class="leg"><span><i></i>'+nA+'</span><span><i class="old"></i>'+nB+'</span></div>'+rows+'</section>'+
     '<section class="card wcard"><h2>Training days</h2><p class="wsub">'+a.days+(a.days===1?' day':' days')+' in the selected week</p>'+weekCols(weeks,sel,stats.map(function(x){return x.days}),4,'days')+'</section>'+
