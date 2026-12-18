@@ -1861,16 +1861,34 @@ async function buildDb(bytes){
     var cat=one('select Z_PK from ZEXERCISECATEGORY where ZNAME=?',[e.cat]);
     var id=e.id.indexOf('fn')===0?one('select Z_PK from ZEXERCISE where Z_PK=?',[+e.id.slice(2)]):null;
     if(id==null)id=one('select Z_PK from ZEXERCISE where lower(ZNAME)=lower(?)',[e.name]);
-    if(id==null)id=ins('Exercise','ZEXERCISE','ZDEFAULTGRAPHQUERYRAW,ZDEFAULTGRAPHTIMEPERIODRAW,ZDOUBLEWEIGHTFORVOLUME,ZHKWORKOUTACTIVITYTYPERAW,ZKINDINT,ZRESTTIME,ZUNITINT,ZUSERHIDDEN,ZWEIGHTINCREMENTKG,ZWEIGHTINCREMENTLBS,ZWORKOUTCOUNT,ZCATEGORY,ZPERCENTSCALCROUNDINGKG,ZPERCENTSCALCROUNDINGLB,ZREPMAXCALCCACHE,ZREPMAXUSERDEFINED,ZEXCLUDEFROMSTATS,ZFAVORITED,ZCREATEDAT,ZINPUTTIMEFORMATRAW,ZNAME','-1,-1,0,-1,3,-1,0,0,0,0,0,?,-1,-1,-1,-1,0,0,?,0,?',[cat,Date.now()/1000-EPOCH,e.name]);
+    if(id==null)id=ins('Exercise','ZEXERCISE','ZDEFAULTGRAPHQUERYRAW,ZDEFAULTGRAPHTIMEPERIODRAW,ZDOUBLEWEIGHTFORVOLUME,ZHKWORKOUTACTIVITYTYPERAW,ZKINDINT,ZRESTTIME,ZUNITINT,ZUSERHIDDEN,ZWEIGHTINCREMENTKG,ZWEIGHTINCREMENTLBS,ZWORKOUTCOUNT,ZCATEGORY,ZPERCENTSCALCROUNDINGKG,ZPERCENTSCALCROUNDINGLB,ZREPMAXCALCCACHE,ZREPMAXUSERDEFINED,ZEXCLUDEFROMSTATS,ZFAVORITED,ZCREATEDAT,ZINPUTTIMEFORMATRAW,ZNAME','-1,-1,0,-1,'+(e.cat==='Cardio'?12:3)+',-1,0,0,0,0,0,?,-1,-1,-1,-1,0,0,?,0,?',[cat,Date.now()/1000-EPOCH,e.name]);
     else db.run('update ZEXERCISE set ZNAME=?,ZCATEGORY=coalesce(?,ZCATEGORY) where Z_PK=?',[e.name,cat,id]);
     pk[e.id]=id;keep[id]=1;
   });
   rows(db,'select Z_PK from ZEXERCISE').forEach(function(x){if(!keep[x[0]])db.run('update ZEXERCISE set ZUSERHIDDEN=1 where Z_PK=?',[x[0]])});
   var old={};rows(db,SETS).forEach(function(x){old['fs'+x[0]]=x});
+  rows(db,CSETS).forEach(function(x){old['fs'+x[0]]=[x[0],x[1],x[2],0,0,x]});
   Object.keys(S.days).sort().forEach(function(d){
     var z=Date.parse(d+'T00:00:00Z')/1000-EPOCH;
     S.days[d].sets.forEach(function(s){
-      if(s.c)return;
+      if(s.c){
+        var oc=old[s.id],km=Math.round((s.c.dist||0)*100),cc=s.c.cal!=null?s.c.cal:null,nn=cc!=null?fmtIn(cc)+' kcal':null;
+        if(oc&&isoOf(oc[2])===d){
+          delete old[s.id];
+          var ox=oc[5],om=/(\d+(?:[.,]\d+)?)\s*kcal/i.exec(ox[6]||''),ok=om?num(om[1]):null;
+          if(ox[3]!==s.c.t||ox[4]!==km||ok!==cc){
+            db.run('update ZWORKOUTSET set ZTIME=?,ZDISTANCEAMOUNT=?,ZDISTANCEUNITINT=3,ZNOTES=?,Z_OPT=Z_OPT+1 where Z_PK=?',[s.c.t,km,ok!==cc?nn:ox[6],oc[0]]);touched[oc[1]]=1;
+          }
+          return;
+        }
+        var ce=pk[s.ex];if(ce==null)return;touched[ce]=1;
+        var cw=one('select Z_PK from ZWORKOUT where ZDATE=?',[z]);
+        if(cw==null)cw=ins('Workout','ZWORKOUT','ZHKUPDATECOUNTER,ZHKWORKOUTACTIVITYTYPERAW,ZDATE','0,-1,?',[z]);
+        var cwe=one('select Z_PK from ZWORKOUTEXERCISE where ZWORKOUT=? and ZEXERCISE=?',[cw,ce]);
+        if(cwe==null)cwe=ins('WorkoutExercise','ZWORKOUTEXERCISE','ZINDEX,ZRESTTIME,ZUNITINT,ZWEIGHTINCREMENTKG,ZWEIGHTINCREMENTLBS,ZEXERCISE,ZWORKOUT,ZDATE','coalesce((select max(ZINDEX) from ZWORKOUTEXERCISE where ZWORKOUT='+cw+')+'+STEP+','+FIRST+'),-1,0,0,0,?,?,?',[ce,cw,z]);
+        ins('WorkoutSet','ZWORKOUTSET','ZDISTANCEAMOUNT,ZDISTANCEUNITINT,ZINDEX,ZISALLTIMERECORD,ZISCOMPLETED,ZISWORKSET,ZREPS,ZRESTTIME,ZTIME,ZWEIGHTKG,ZWEIGHTLBS,ZWORKOUTEXERCISEINDEX,ZEXERCISE,ZWORKOUT,ZWORKOUTEXERCISE,ZDATE,ZRIR,ZRPE,ZNOTES','?,3,coalesce((select max(ZINDEX) from ZWORKOUTSET where ZWORKOUTEXERCISE='+cwe+')+'+STEP+','+FIRST+'),0,0,1,0,-1,?,0,0,(select ZINDEX from ZWORKOUTEXERCISE where Z_PK='+cwe+'),?,?,?,?,-999999,-1,?',[km,s.c.t,ce,cw,cwe,z,nn]);
+        return;
+      }
       var o=old[s.id],kg=Math.round(s.w*100),lb=Math.round(s.w*220.462262);
       if(o&&isoOf(o[2])===d){
         delete old[s.id];
