@@ -1778,6 +1778,14 @@ async function initSync(){
 
 /* ---------- FitNotes (.fitnotesdb) import / export ---------- */
 var ready=null,dbMsg='',baseMem=null,hasBase=null,busy=false,EPOCH=978307200,STEP='1844674407370955',FIRST='-7378697629483820808';
+var CSETS="select s.Z_PK,s.ZEXERCISE,s.ZDATE,s.ZTIME,s.ZDISTANCEAMOUNT,s.ZDISTANCEUNITINT,s.ZNOTES from ZWORKOUTSET s join ZEXERCISE e on e.Z_PK=s.ZEXERCISE join ZEXERCISECATEGORY k on k.Z_PK=e.ZCATEGORY left join ZWORKOUTEXERCISE w on w.Z_PK=s.ZWORKOUTEXERCISE where k.ZNAME='Cardio' and coalesce(s.ZREPS,0)=0 and coalesce(s.ZWEIGHTKG,0)=0 and coalesce(s.ZTIME,0)>0 order by s.ZDATE,w.ZINDEX,s.ZINDEX";
+function cFrom(x){
+  var c={t:x[3]};
+  if(x[4]>0&&x[5]===3){c.dist=r2(x[4]/100);var v=r2(c.dist/(c.t/3600));if(v<=60)c.spd=v}
+  var m=/(\d+(?:[.,]\d+)?)\s*kcal/i.exec(x[6]||'');if(m){var k=num(m[1]);if(k>=0&&k<=20000)c.cal=r2(k)}
+  return c;
+}
+function sig(ex,s){return ex+'|'+s.w+'|'+s.r+(s.c?'|'+s.c.t:'')}
 var SETS='select s.Z_PK,s.ZEXERCISE,s.ZDATE,s.ZWEIGHTKG,s.ZREPS from ZWORKOUTSET s left join ZWORKOUTEXERCISE w on w.Z_PK=s.ZWORKOUTEXERCISE where (s.ZREPS>0 or s.ZWEIGHTKG>0) and s.ZEXERCISE is not null order by s.ZDATE,w.ZINDEX,s.ZINDEX';
 function say(m){dbMsg=m;render()}
 function loadSql(){
@@ -1807,6 +1815,7 @@ async function importDb(bytes){
   var SQL=await loadSql(),db=new SQL.Database(bytes);
   var ex=rows(db,'select e.Z_PK,e.ZNAME,c.ZNAME,e.ZUSERHIDDEN from ZEXERCISE e left join ZEXERCISECATEGORY c on c.Z_PK=e.ZCATEGORY').map(function(x){return {id:'fn'+x[0],name:String(x[1]||'Unnamed'),cat:x[2]||'Arms',h:!!x[3]}});
   var days={};rows(db,SETS).forEach(function(x){var d=isoOf(x[2]);(days[d]||(days[d]={sets:[]})).sets.push({id:'fs'+x[0],ex:'fn'+x[1],w:(x[3]||0)/100,r:x[4]||0})});
+  rows(db,CSETS).forEach(function(x){var d=isoOf(x[2]);(days[d]||(days[d]={sets:[]})).sets.push({id:'fs'+x[0],ex:'fn'+x[1],w:0,r:0,c:cFrom(x)})});
   db.close();
   var old=S.sample?{ex:[],days:{}}:{ex:S.ex,days:S.days},byName={},map={},have={};
   ex.forEach(function(e){byName[e.name.toLowerCase()]=e.id;have[e.id]=1});
@@ -1816,17 +1825,17 @@ async function importDb(bytes){
     if(m)map[e.id]=m;else if((e.id.indexOf('fn')!==0&&e.id.indexOf('sx')!==0)||used[e.id]){var id=have[e.id]?uid():e.id;map[e.id]=id;extra.push({id:id,name:e.name,cat:e.cat,h:e.h})}
   });
   Object.keys(old.days).forEach(function(d){
-    var seen={};((days[d]||{}).sets||[]).forEach(function(s){var k=s.ex+'|'+s.w+'|'+s.r;seen[k]=(seen[k]||0)+1});
+    var seen={};((days[d]||{}).sets||[]).forEach(function(s){var k=sig(s.ex,s);seen[k]=(seen[k]||0)+1});
     // sets already known to come from the file claim their own copy first
-    var fileKey={};((days[d]||{}).sets||[]).forEach(function(s){fileKey[s.id]=s.ex+'|'+s.w+'|'+s.r});
+    var fileKey={};((days[d]||{}).sets||[]).forEach(function(s){fileKey[s.id]=sig(s.ex,s)});
     old.days[d].sets.forEach(function(s){var k=fileKey[s.id];if(k){if(seen[k])seen[k]--;days[d].sets.forEach(function(f){if(f.id===s.id)keepExtra(s,f)})}});
     old.days[d].sets.forEach(function(s){
       if(s.id.indexOf('fs')===0||!map[s.ex])return;
-      var k=map[s.ex]+'|'+s.w+'|'+s.r;
+      var k=sig(map[s.ex],s);
       if(seen[k]){
         seen[k]--;
         // the file already has this set: hand the note over to that copy
-        if(hasNote(s)||s.tm){var f=days[d].sets.filter(function(f){return f.ex+'|'+f.w+'|'+f.r===k&&!hasNote(f)&&!f.tm})[0];if(f)keepExtra(s,f)}
+        if(hasNote(s)||s.tm){var f=days[d].sets.filter(function(f){return sig(f.ex,f)===k&&!hasNote(f)&&!f.tm})[0];if(f)keepExtra(s,f)}
         return;
       }
       (days[d]||(days[d]={sets:[]})).sets.push(keepExtra(s,{id:s.id,ex:map[s.ex],w:s.w,r:s.r}));
