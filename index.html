@@ -841,7 +841,7 @@ function importedStats(){
 function dataHTML(s,k){
   var m=fileMeta(),st=importedStats(),hasData=st.sets||st.ex;
   var del=function(what,label,hint,on){return '<button class="btn '+(s.confirm===what?'del':'danger')+' wide" data-act="rmimport" data-what="'+what+'"'+(on?'':' disabled')+'>'+ic('trash',18)+(s.confirm===what?'Tap again to confirm':label)+'</button><p class="hint">'+hint+'</p>'};
-  return '<div class="screen">'+hdr(xbtn(),'Backup',tbtn())+'<div class="scroll" data-sk="'+k+'"><div class="sech">Full backup</div><p class="muted">Sets, notes, photos, RPE/RIR and your schedule.</p><div class="btnrow"><button class="btn pri" data-act="fullbackup">Back up</button><button class="btn" data-act="fullrestore">Restore</button></div>'+(ready?'<div class="btnrow"><button class="btn pri" data-act="savefile">Save file</button></div>':'')+'<p class="muted" role="status">'+esc(dbMsg)+'</p>'+'<div class="sech">FitNotes file</div><p class="muted">Import your .fitnotesdb backup to load every exercise and workout. Sets you logged here are kept.</p><div class="btnrow"><button class="btn pri" data-act="pickfile">Import file</button><button class="btn" data-act="exportdb">Export file</button></div>'+
+  return '<div class="screen">'+hdr(xbtn(),'Backup',tbtn())+'<div class="scroll" data-sk="'+k+'"><div class="sech">Full backup</div><p class="muted">Sets, notes, photos, RPE/RIR and your schedule. <b>Restore</b> is only for FitTrack backup files (.json).</p><div class="btnrow"><button class="btn pri" data-act="fullbackup">Back up</button><button class="btn" data-act="fullrestore">Restore</button></div>'+(ready?'<div class="btnrow"><button class="btn pri" data-act="savefile">Save file</button></div>':'')+'<p class="muted" role="status">'+esc(dbMsg)+'</p>'+'<div class="sech">FitNotes file</div><p class="muted"><b>Import file</b> is only for FitNotes files (.fitnotesdb from iPhone, .fitnotes from Android). It loads every exercise and workout. Sets you logged here are kept.</p><div class="btnrow"><button class="btn pri" data-act="pickfile">Import file</button><button class="btn" data-act="exportdb">Export file</button></div>'+
     '<div class="card finfo">'+stampRow('Last import',m.importAt,m.importName,hasBase||hasData?'Date not recorded':'Never')+stampRow('Last backup',m.backupAt,m.backupName,'No backup recorded')+fileRow('Imported file',hasBase==null?'Checking…':hasBase?'Stored on this device':'None')+fileRow('Imported data',st.sets?plural(st.sets)+' · '+st.days+(st.days===1?' day':' days'):st.ex?st.ex+(st.ex===1?' exercise':' exercises'):'None')+'</div>'+
     '<div class="sech">Delete</div>'+
     del('file','Remove imported file','Your workouts stay. To export again, you need to import a file first.',hasBase)+
@@ -1923,8 +1923,13 @@ function loadSql(){
   return new Promise(function(ok,no){
     function go(){window.initSqlJs().then(ok,no)}
     if(window.initSqlJs)return go();
-    var t=document.createElement('script');t.src='sql-asm-memory-growth.js';
-    t.onload=go;t.onerror=function(){t.remove();no(new Error('Could not load the file reader. Check your internet connection.'))};document.head.appendChild(t);
+    // the copy next to the app first (works offline), then the public CDN
+    var src=['sql-asm-memory-growth.js','https://cdn.jsdelivr.net/npm/sql.js@1.17.0/dist/sql-asm-memory-growth.js'];
+    (function add(i){
+      var t=document.createElement('script');t.src=src[i];t.onload=go;
+      t.onerror=function(){t.remove();if(src[i+1])add(i+1);else no(new Error('Could not load the file reader. Check your internet connection.'))};
+      document.head.appendChild(t);
+    })(0);
   });
 }
 function idb(val){
@@ -1944,9 +1949,16 @@ function isoOf(z){return new Date((z+EPOCH)*1000).toISOString().slice(0,10)}
 async function importDb(bytes){
   if(bytes[0]===80&&bytes[1]===75){var v=new DataView(bytes.buffer,bytes.byteOffset),at=30+v.getUint16(26,true)+v.getUint16(28,true);bytes=bytes.slice(at,at+v.getUint32(18,true))}
   var SQL=await loadSql(),db=new SQL.Database(bytes);
-  var ex=rows(db,'select e.Z_PK,e.ZNAME,c.ZNAME,e.ZUSERHIDDEN from ZEXERCISE e left join ZEXERCISECATEGORY c on c.Z_PK=e.ZCATEGORY').map(function(x){return {id:'fn'+x[0],name:String(x[1]||'Unnamed'),cat:x[2]||'Arms',h:!!x[3]}});
-  var days={};rows(db,SETS).forEach(function(x){var d=isoOf(x[2]);(days[d]||(days[d]={sets:[]})).sets.push({id:'fs'+x[0],ex:'fn'+x[1],w:(x[3]||0)/100,r:x[4]||0})});
-  rows(db,CSETS).forEach(function(x){var d=isoOf(x[2]);(days[d]||(days[d]={sets:[]})).sets.push({id:'fs'+x[0],ex:'fn'+x[1],w:0,r:0,c:cFrom(x)})});
+  var droid=rows(db,"select 1 from sqlite_master where name='training_log'").length>0;
+  var ex=droid?rows(db,'select e._id,e.name,c.name from exercise e left join Category c on c._id=e.category_id').map(function(x){return {id:'fn'+x[0],name:String(x[1]||'Unnamed'),cat:x[2]||'Arms',h:false}}):rows(db,'select e.Z_PK,e.ZNAME,c.ZNAME,e.ZUSERHIDDEN from ZEXERCISE e left join ZEXERCISECATEGORY c on c.Z_PK=e.ZCATEGORY').map(function(x){return {id:'fn'+x[0],name:String(x[1]||'Unnamed'),cat:x[2]||'Arms',h:!!x[3]}});
+  var days={};
+  if(droid)rows(db,'select _id,exercise_id,date,metric_weight,reps,distance,duration_seconds from training_log order by date,_id').forEach(function(x){
+    var s={id:'fs'+x[0],ex:'fn'+x[1],w:r2(x[3]||0),r:x[4]||0};
+    if(!s.w&&!s.r){if(!(x[6]>0))return;s.c={t:x[6]};if(x[5]>0){s.c.dist=r2(x[5]/1000);var v=r2(s.c.dist/(x[6]/3600));if(v<=60)s.c.spd=v}}
+    var d=String(x[2]).slice(0,10);(days[d]||(days[d]={sets:[]})).sets.push(s);
+  });
+  else rows(db,SETS).forEach(function(x){var d=isoOf(x[2]);(days[d]||(days[d]={sets:[]})).sets.push({id:'fs'+x[0],ex:'fn'+x[1],w:(x[3]||0)/100,r:x[4]||0})});
+  if(!droid)rows(db,CSETS).forEach(function(x){var d=isoOf(x[2]);(days[d]||(days[d]={sets:[]})).sets.push({id:'fs'+x[0],ex:'fn'+x[1],w:0,r:0,c:cFrom(x)})});
   db.close();
   var old=S.sample?{ex:[],days:{}}:{ex:S.ex,days:S.days},byName={},map={},have={};
   ex.forEach(function(e){byName[e.name.toLowerCase()]=e.id;have[e.id]=1});
@@ -1975,8 +1987,9 @@ async function importDb(bytes){
   if(!S.sample){S.ex.forEach(function(e){mark('ex-'+e.id)});Object.keys(S.days).forEach(function(d){mark('d-'+d)})}
   S.ex=ex.concat(extra);S.days=days;S.sample=false;S.started=true;
   S.ex.forEach(function(e){mark('ex-'+e.id)});Object.keys(days).forEach(function(d){mark('d-'+d)});mark('cfg');
-  save();flushSoon();baseMem=bytes;
-  var kept=true;try{await idb(bytes)}catch(e){kept=false}
+  save();flushSoon();baseMem=droid?null:bytes;
+  // Android files can't be exported back, so no base file is kept for them
+  var kept=true;try{if(droid)await idbDrop();else await idb(bytes)}catch(e){kept=droid}
   return 'Imported '+ex.length+' exercises and '+Object.keys(days).length+' workout days.'+(kept?'':' Import again before exporting if you reload.');
 }
 async function buildDb(bytes){
@@ -2057,7 +2070,7 @@ async function exportDb(){
   if(busy)return;busy=true;ready=null;
   try{
     var base=baseMem||await idb().catch(function(){return null});
-    if(!base){say('Import your FitNotes file first. The export is built on top of it.');return}
+    if(!base){say('Export needs a FitNotes iPhone file (.fitnotesdb). Import one first, or use Back up.');return}
     say('Preparing the file…');
     var out=await buildDb(base),name='FitNotes-'+today()+'.fitnotesdb';
     ready=new File([out],name,{type:'application/octet-stream'});say('File ready. Tap Save file.');
@@ -2074,7 +2087,7 @@ function backedUp(){if(ready)setFileMeta({backupAt:Date.now(),backupName:ready.n
 var filePick=document.createElement('input');filePick.type='file';filePick.hidden=true;document.body.appendChild(filePick);
 filePick.addEventListener('change',function(){
   var f=filePick.files[0];if(!f||busy)return;busy=true;say('Reading '+f.name+'…');
-  f.arrayBuffer().then(function(b){return importDb(new Uint8Array(b))}).then(function(m){hasBase=true;setFileMeta({importAt:Date.now(),importName:f.name});say(m)},function(e){say('Could not import this file: '+(e&&e.message||e))}).then(function(){busy=false;filePick.value=''});
+  f.arrayBuffer().then(function(b){return importDb(new Uint8Array(b))}).then(function(m){hasBase=!!baseMem;setFileMeta({importAt:Date.now(),importName:f.name});say(m)},function(e){say('Could not import this file: '+(e&&e.message||e))}).then(function(){busy=false;filePick.value=''});
 });
 
 /* 5: tapping outside closes the sort menu */
