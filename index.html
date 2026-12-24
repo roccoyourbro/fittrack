@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="FitTrack"><meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <title>FitTrack</title>
-<meta name="claude:search" content="Mobile gym workout logger in the style of FitNotes. Log weight and reps per set by day, copy previous workouts, see personal records, per-exercise charts, a calendar of training days, weekly charts for sets per muscle, training days and cardio and a rest timer with EMOM, AMRAP and Tabata. Soft minimal look with light and dark themes. Starts with clearly marked sample data. Imports and exports FitNotes backup files and sorts exercises by most recent, most frequent, name or category.">
+<meta name="claude:search" content="Mobile gym workout logger in the style of FitNotes. Log weight and reps per set by day, copy previous workouts, see personal records, per-exercise charts, a calendar of training days, weekly charts for sets per muscle, training days and cardio and a rest timer. Soft minimal look with light and dark themes. Starts with clearly marked sample data. Imports and exports FitNotes backup files and sorts exercises by most recent, most frequent, name or category.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Manrope:wght@500;600;700;800&display=swap" media="print" onload="this.media='all'">
 <style>
@@ -286,11 +286,6 @@ button,[role=button]{touch-action:manipulation;-webkit-tap-highlight-color:trans
 .mini{display:flex;align-items:center;gap:10px}
 .mini button{width:38px;height:38px;border-radius:12px;background:var(--surface2);display:grid;place-items:center}
 .mini b{min-width:48px;text-align:center;font:700 18px var(--f-ui);font-variant-numeric:tabular-nums}
-.rounds{display:flex;align-items:center;gap:14px;margin:16px var(--gxr) 0 var(--gx)}
-.rounds span{color:var(--ink3);font:700 12px var(--f-ui);letter-spacing:.08em;text-transform:uppercase}
-.rounds b{font:800 28px var(--f-ui);min-width:34px}
-.rounds .btn{height:44px}
-.modes .tab{font-size:13px;padding:12px 0 14px}
 .sw-t{position:relative;width:50px;height:30px;border-radius:99px;background:var(--surface2);flex:none;transition:background .15s}
 .sw-t::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:var(--surface);box-shadow:0 1px 3px rgba(0,0,0,.25);transition:transform .15s}
 .sw-t.on{background:var(--pill)} .sw-t.on::after{transform:translateX(20px);background:var(--on-pill)}
@@ -844,7 +839,7 @@ function dataHTML(s,k){
   var del=function(what,label,hint,on){return '<button class="btn '+(s.confirm===what?'del':'danger')+' wide" data-act="rmimport" data-what="'+what+'"'+(on?'':' disabled')+'>'+ic('trash',18)+(s.confirm===what?'Tap again to confirm':label)+'</button><p class="hint">'+hint+'</p>'};
   return '<div class="screen">'+hdr(xbtn(),'Backup',tbtn())+'<div class="scroll" data-sk="'+k+'"><div class="sech">Full backup</div><p class="muted">Sets, notes, photos, RPE/RIR and your schedule. <b>Restore</b> is only for FitTrack backup files (.json).</p><div class="btnrow"><button class="btn pri" data-act="fullbackup">Back up</button><button class="btn" data-act="fullrestore">Restore</button></div>'+(ready?'<div class="btnrow"><button class="btn pri" data-act="savefile">Save file</button></div>':'')+'<p class="muted" role="status">'+esc(dbMsg)+'</p>'+'<div class="sech">FitNotes file</div><p class="muted"><b>Import file</b> is only for FitNotes files (.fitnotesdb from iPhone, .fitnotes from Android). It loads every exercise and workout. Sets you logged here are kept.</p><div class="btnrow"><button class="btn pri" data-act="pickfile">Import file</button><button class="btn" data-act="exportdb">Export file</button></div>'+
     '<div class="card finfo">'+stampRow('Last import',m.importAt,m.importName,hasBase||hasData?'Date not recorded':'Never')+stampRow('Last backup',m.backupAt,m.backupName,'No backup recorded')+fileRow('Imported file',hasBase==null?'Checking…':hasBase?'Stored on this device':'None')+fileRow('Imported data',st.sets?plural(st.sets)+' · '+st.days+(st.days===1?' day':' days'):st.ex?st.ex+(st.ex===1?' exercise':' exercises'):'None')+'</div>'+
-    '<p class="muted appver">Version 1.3</p><div class="sech">Delete</div>'+
+    '<p class="muted appver">Version 1.5</p><div class="sech">Delete</div>'+
     del('file','Remove imported file','Your workouts stay. To export again, you need to import a file first.',hasBase)+
     del('data','Delete imported data','Removes the workouts that came from the file, and the file itself. Sets logged in this app since then stay. Export a backup first if you may want them back.',hasData||hasBase)+
     '</div></div>';
@@ -1080,7 +1075,7 @@ document.addEventListener('input',function(e){
 });
 
 /* ---------- timer ---------- */
-var T={mode:'rest',cfg:{rest:S.cfg.timer,emomMin:10,amrapMin:10,tabRounds:8,tabWork:20,tabRest:10},run:null,iv:null};
+var T={cfg:{rest:S.cfg.timer},run:null,iv:null};
 var AC=null;
 function initAudio(){try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();if(AC.state==='suspended')AC.resume()}catch(e){}}
 function beep(n){
@@ -1097,22 +1092,13 @@ function beep(n){
   }
   if(S.cfg.vibe&&navigator.vibrate){try{navigator.vibrate(n>1?[220,90,220]:140)}catch(e){}}
 }
-function buildSegs(){
-  var c=T.cfg,m=T.mode,out=[],i;
-  if(m==='rest')return [{label:'Rest',secs:c.rest}];
-  if(m==='emom'){for(i=0;i<c.emomMin;i++)out.push({label:'Minute '+(i+1)+' / '+c.emomMin,secs:60});return out}
-  if(m==='amrap')return [{label:'AMRAP',secs:c.amrapMin*60}];
-  for(i=0;i<c.tabRounds;i++){out.push({label:'Work · '+(i+1)+' / '+c.tabRounds,secs:c.tabWork});if(c.tabRest>0)out.push({label:'Rest · '+(i+1)+' / '+c.tabRounds,secs:c.tabRest})}
-  return out;
-}
-function totalSecs(){return buildSegs().reduce(function(a,b){return a+b.secs},0)}
 function tstart(){
-  initAudio();var segs=buildSegs();if(!segs.length)return;
-  T.run={segs:segs,i:0,end:Date.now()+segs[0].secs*1000,rounds:0,left:segs[0].secs};
+  initAudio();var segs=[{secs:T.cfg.rest}];
+  T.run={segs:segs,i:0,end:Date.now()+segs[0].secs*1000,left:segs[0].secs};
   ensureTick();refreshTimerBody();setTleft();keepTimer();
 }
-function keepTimer(){try{var R=T.run;if(R)localStorage.setItem(LS+'.timer',JSON.stringify({m:T.mode,r:R}));else localStorage.removeItem(LS+'.timer')}catch(e){}}
-function startRest(){T.mode='rest';T.cfg.rest=S.cfg.timer;tstart()}
+function keepTimer(){try{var R=T.run;if(R)localStorage.setItem(LS+'.timer',JSON.stringify({m:'rest',r:R}));else localStorage.removeItem(LS+'.timer')}catch(e){}}
+function startRest(){T.cfg.rest=S.cfg.timer;tstart()}
 function ensureTick(){if(!T.iv)T.iv=setInterval(tick,250)}
 function stopTimer(){T.run=null;if(T.iv){clearInterval(T.iv);T.iv=null}setTleft();keepTimer()}
 function tick(){
@@ -1124,7 +1110,6 @@ function tick(){
   }
   R.left=left;updateTimerDOM();
 }
-function dispNum(left){return T.mode==='rest'?String(left):clock(left)}
 function setTleft(){
   var R=T.run,txt=R?clock(R.left!=null?R.left:R.segs[R.i].secs):'';
   document.querySelectorAll('[data-tleft]').forEach(function(el){el.textContent=txt});
@@ -1132,35 +1117,25 @@ function setTleft(){
 function updateTimerDOM(){
   setTleft();var R=T.run;if(!R)return;
   var n=$('#tnum');if(!n)return;
-  var seg=R.segs[R.i];n.textContent=dispNum(R.left);
-  var sub=$('#tsub');if(sub)sub.textContent=T.mode==='rest'?'Rest':T.mode==='amrap'?'AMRAP':seg.label;
+  var seg=R.segs[R.i];n.textContent=String(R.left);
   var ring=$('#tring');if(ring){var C=2*Math.PI*92;ring.style.strokeDashoffset=String(C*(1-Math.max(0,Math.min(1,R.left/seg.secs))))}
 }
 function refreshTimerBody(){var b=$('#tbody');if(b)b.innerHTML=timerBody()}
 function ringHTML(left,total,sub){
   var C=2*Math.PI*92,off=total?C*(1-Math.max(0,Math.min(1,left/total))):0;
-  return '<div class="tstage"><div class="ringw"><svg viewBox="0 0 200 200" aria-hidden="true"><circle class="rtrack" cx="100" cy="100" r="92"/><circle id="tring" class="rprog" cx="100" cy="100" r="92" stroke-dasharray="'+C+'" style="stroke-dashoffset:'+off+'"/></svg><div class="rcen"><div class="tnum" id="tnum">'+dispNum(left)+'</div><div class="tsub" id="tsub">'+sub+'</div></div></div></div>';
+  return '<div class="tstage"><div class="ringw"><svg viewBox="0 0 200 200" aria-hidden="true"><circle class="rtrack" cx="100" cy="100" r="92"/><circle id="tring" class="rprog" cx="100" cy="100" r="92" stroke-dasharray="'+C+'" style="stroke-dashoffset:'+off+'"/></svg><div class="rcen"><div class="tnum" id="tnum">'+left+'</div><div class="tsub" id="tsub">'+sub+'</div></div></div></div>';
 }
 function adjGrid(){return '<div class="tgrid"><button data-act="tadj" data-d="-15">'+ic('minus',20)+'15</button><button data-act="tadj" data-d="15">'+ic('plus',20)+'15</button><button data-act="tadj" data-d="-60">'+ic('minus',20)+'60</button><button data-act="tadj" data-d="60">'+ic('plus',20)+'60</button></div>'}
-var FIELDS={
-  emom:[['emomMin','Minutes',1,1,120]],
-  amrap:[['amrapMin','Minutes',1,1,180]],
-  tabata:[['tabRounds','Rounds',1,1,50],['tabWork','Work (sec)',5,5,300],['tabRest','Rest (sec)',5,0,300]]
-};
 function timerBody(){
   var sc=null;V.stack.forEach(function(x){if(x.t==='timer')sc=x});
   if(sc&&sc.set)return timerSettings();
-  var R=T.run,m=T.mode,c=T.cfg,i;
+  var R=T.run;
   if(R){
     var seg=R.segs[R.i];
-    return ringHTML(R.left!=null?R.left:seg.secs,seg.secs,m==='rest'?'Rest':m==='amrap'?'AMRAP':seg.label)+(m==='rest'?adjGrid():'')+
-      (m==='amrap'?'<div class="rounds"><span>Rounds</span><b id="trounds">'+R.rounds+'</b><button class="btn" data-act="tround">'+ic('plus',18)+'1 round</button></div>':'')+
+    return ringHTML(R.left!=null?R.left:seg.secs,seg.secs,'Rest')+adjGrid()+
       '<div class="tact"><button class="btn" data-act="tcancel">Cancel</button><button class="btn pri" data-act="tstart">Restart</button></div>';
   }
-  var tot=totalSecs(),html=ringHTML(m==='rest'?c.rest:tot,tot,m==='rest'?'Seconds':'Total');
-  if(m==='rest')html+=adjGrid();
-  else html+=FIELDS[m].map(function(f){return '<div class="cfgrow"><span class="l">'+f[1]+'</span><div class="mini"><button data-act="tcfg" data-k="'+f[0]+'" data-d="-'+f[2]+'" aria-label="Decrease">'+ic('minus',18)+'</button><b>'+c[f[0]]+'</b><button data-act="tcfg" data-k="'+f[0]+'" data-d="'+f[2]+'" aria-label="Increase">'+ic('plus',18)+'</button></div></div>'}).join('');
-  return html+'<div class="tact"><button class="btn pri" data-act="tstart" style="flex:1">Start</button></div>';
+  return ringHTML(T.cfg.rest,T.cfg.rest,'Seconds')+adjGrid()+'<div class="tact"><button class="btn pri" data-act="tstart" style="flex:1">Start</button></div>';
 }
 function tog(k,label){return '<button class="cfgrow" style="width:calc(100% - var(--gx) - var(--gxr))" data-act="ttog" data-k="'+k+'" role="switch" aria-checked="'+(S.cfg[k]?'true':'false')+'"><span class="l">'+label+'</span><span class="sw-t'+(S.cfg[k]?' on':'')+'"></span></button>'}
 function timerSettings(){
@@ -1169,12 +1144,11 @@ function timerSettings(){
     '<div class="tact"><button class="btn pri" data-act="tset">Done</button></div>';
 }
 function timerHTML(s){
-  var modes=[['rest','Rest Timer'],['emom','EMOM'],['amrap','AMRAP'],['tabata','Tabata']];
   return '<div class="scrim" data-act="pop"></div><div class="screen sheet">'+
-    hdr(xbtn(),s.set?'Timer Settings':({rest:'Rest Timer',emom:'EMOM',amrap:'AMRAP',tabata:'Tabata'})[T.mode],'<button class="ib" data-act="treset" aria-label="Reset timer">'+ic('refresh')+'</button>')+
+    hdr(xbtn(),s.set?'Timer Settings':'Rest Timer','<button class="ib" data-act="treset" aria-label="Reset timer">'+ic('refresh')+'</button>')+
     '<div class="tbody" id="tbody">'+timerBody()+'</div>'+
     (s.set?'':'<button class="btn wide" data-act="tset" style="flex:none;margin:0 var(--gxr) 10px var(--gx);width:auto">Timer settings</button>')+
-    '<div class="tabbar modes">'+modes.map(function(m){return '<button class="tab'+(T.mode===m[0]?' on':'')+'" data-act="tmode" data-m="'+m[0]+'">'+m[1]+'</button>'}).join('')+'</div></div>';
+    '</div>';
 }
 
 /* ---------- set notes ---------- */
@@ -1313,7 +1287,7 @@ function leave(node,tops){
   setTimeout(function(){node.remove()},200);
 }
 /* feedback for taps that change the screen in place */
-var FADE={tab:1,chip:1,setsort:1,settog:1,cmprev:1,cmnext:1,cmtoday:1,cwprev:1,cwnext:1,gprev:1,gnext:1,gweek:1,cmet:1,crng:1,tmode:1,treset:1,tset:1,srcprev:1,srcnext:1,dtoday:1,clearsample:1,delset:1};
+var FADE={tab:1,chip:1,setsort:1,settog:1,cmprev:1,cmnext:1,cmtoday:1,cwprev:1,cwnext:1,gprev:1,gnext:1,gweek:1,cmet:1,crng:1,treset:1,tset:1,srcprev:1,srcnext:1,dtoday:1,clearsample:1,delset:1};
 function fx(el,cls){
   if(!el)return;
   el.classList.remove(cls);void el.offsetWidth;el.classList.add(cls);
@@ -1724,19 +1698,14 @@ var ACT={
   gweek:function(d){var s=top();s.week=d.w;render()},
 
   /* timer */
-  tmode:function(d){if(T.run)stopTimer();T.mode=d.m;var s=top();if(s&&s.t==='timer')s.set=false;render()},
   tadj:function(d){
     var n=parseInt(d.d,10);
-    if(T.run&&T.mode==='rest'){
+    if(T.run){
       var R=T.run;R.end+=n*1000;R.segs[0].secs=Math.max(1,R.segs[0].secs+n);
       R.left=Math.max(1,Math.ceil((R.end-Date.now())/1000));
       if(R.end<=Date.now())R.end=Date.now()+1000;
       updateTimerDOM();keepTimer();
     }else{T.cfg.rest=Math.max(5,Math.min(3600,T.cfg.rest+n));refreshTimerBody()}
-  },
-  tcfg:function(d){
-    var f=FIELDS[T.mode].filter(function(x){return x[0]===d.k})[0];
-    T.cfg[d.k]=Math.max(f[3],Math.min(f[4],T.cfg[d.k]+parseInt(d.d,10)));refreshTimerBody();
   },
   tstart:function(){tstart()},
   tcancel:function(){stopTimer();refreshTimerBody()},
@@ -1744,7 +1713,6 @@ var ACT={
   tset:function(){var s=top();if(s&&s.t==='timer'){s.set=!s.set;var h=$('.screen.sheet h1');render()}},
   tdef:function(d){S.cfg.timer=Math.max(15,Math.min(3600,S.cfg.timer+parseInt(d.d,10)));T.cfg.rest=S.cfg.timer;mark('cfg');save();flushSoon();refreshTimerBody()},
   ttog:function(d){S.cfg[d.k]=!S.cfg[d.k];mark('cfg');save();flushSoon();if(d.k==='sound'&&S.cfg.sound){initAudio();beep(1)}refreshTimerBody()},
-  tround:function(){if(T.run){T.run.rounds++;var b=$('#trounds');if(b)b.textContent=T.run.rounds}}
 };
 document.addEventListener('click',function(e){
   var el=e.target.closest('[data-act]');if(!el)return;
@@ -2103,6 +2071,14 @@ document.addEventListener('visibilitychange',function(){
   var t=today();if(document.hidden||t===seenDay)return;
   if(V.date===seenDay){V.date=t;V.stack.forEach(function(x){if(x.t==='ex')x.edit=null})}seenDay=t;render();
 });
+/* tapping a number field selects it, so typing replaces the old value */
+function selectNum(e){
+  var t=e.target;if(!t.matches||!t.matches('.sinp,.cin'))return;
+  // wait a tick: Android places the caret after focus and would undo the selection
+  setTimeout(function(){if(document.activeElement===t)t.select()},0);
+}
+document.addEventListener('focusin',selectNum);
+document.addEventListener('click',selectNum);
 /* 7: iOS can leave the page shifted after the keyboard closes */
 document.addEventListener('focusout',function(){setTimeout(function(){var a=document.activeElement;if(!a||!/^(INPUT|TEXTAREA)$/.test(a.tagName))window.scrollTo(0,0)},80)});
 
@@ -2110,8 +2086,8 @@ document.addEventListener('focusout',function(){setTimeout(function(){var a=docu
 (function(){try{
   var k=JSON.parse(localStorage.getItem(LS+'.timer'));if(!k)return;
   var R=k.r,last=R.end+R.segs.slice(R.i+1).reduce(function(a,s){return a+s.secs*1000},0);
-  if(last<=Date.now()){localStorage.removeItem(LS+'.timer');return}
-  T.mode=k.m;T.run=R;R.left=Math.max(1,Math.ceil((R.end-Date.now())/1000));
+  if(k.m!=='rest'||last<=Date.now()){localStorage.removeItem(LS+'.timer');return}
+  T.run=R;R.left=Math.max(1,Math.ceil((R.end-Date.now())/1000));
 }catch(e){}})();
 document.addEventListener('click',function(){if(T.run)initAudio()},true);
 /* Android back button closes the open screen instead of leaving the app */
